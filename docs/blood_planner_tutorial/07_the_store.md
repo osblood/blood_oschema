@@ -1,6 +1,6 @@
 # The Store
 
-**The rows are in one SQLite file, in the same form as the Rust library writes.** You never see SQL: all of it is in one file of the library, `store/table.blood`.
+**The rows are in one SQLite file, in the same form as the Rust library writes.** You never see SQL: all of it is in one file of the library, `lib/store/table.blood`.
 
 ## Which SQLite
 
@@ -42,4 +42,4 @@ The second one is the promise that Rust makes too. The first was tried with `kil
 
 ## Another database?
 
-Not yet. The generated code names `sql.Db`, so it can only be a SQL database, and `store/table.blood` is written for SQLite. For something else, such as the Foundry, `store` first needs a small service of its own in between.
+Not yet. The generated code names `sql.Db`, so it can only be a SQL database, and `lib/store/table.blood` is written for SQLite. For something else, such as the Foundry, `store` first needs a small service of its own in between.

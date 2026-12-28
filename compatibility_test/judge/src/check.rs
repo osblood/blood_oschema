@@ -1,5 +1,5 @@
 //! What the SQLite of C says of a store: is the file whole, does the index agree with the rows, and
-//! does each question of `store/table.blood` go through an index.
+//! does each question of `lib/store/table.blood` go through an index.
 use rusqlite::{Connection, OpenFlags};
 
 pub fn check(file: &str) -> i32 {

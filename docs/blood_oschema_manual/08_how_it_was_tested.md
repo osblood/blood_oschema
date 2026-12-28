@@ -48,11 +48,9 @@ make check                  # everything compiles
 make test                   # 22 tests
 make integration            # the planner under hero_proc
 make compat                 # Blood and Rust give the same
-blood run logs.main         # calls hero_proc and its own server, and compares
-blood run logs.main -- serve
 ```
 
-`logs` runs under the name `test_hero_blood`, on its own standard socket. It removes what it wrote in hero_proc.
+What is said here about `logs` was measured with the first service, which is no longer in the repo.
 
 ## Not tested
 

@@ -14,11 +14,10 @@ It needs Blood 0.0.25 in `~/.local/blood`.
 
 | Folder | What it holds |
 |---|---|
-| `oschema` | the parser of `.oschema`, and the generator |
-| `rpcbin` | the shared library: packing, ids, server, client, sessions, live streams |
-| `store` | the rows of a service in SQLite, in the form of the Rust library |
+| `oschema_generator` | the parser of `.oschema`, and the generator |
+| `lib/rpcbin` | the shared library: packing, ids, server, client, sessions, live streams |
+| `lib/store` | the rows of a service in SQLite, in the form of the Rust library |
 | `planner` | **the example**: the service hero_planner in Blood |
-| `logs` | the domain `logs` of hero_proc, for live streams |
 | `cases` | a schema with every construct, and the bytes that Rust makes of it |
 | `services` | the contracts of hero_proc and hero_planner, copied from their repos: copy them again, do not edit them |
 | [compatibility_test](compatibility_test/README.md) | Blood and Rust, each way round: the same answers, the same file |

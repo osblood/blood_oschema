@@ -2,15 +2,16 @@
 
 **Yes: a Hero service can be written in Blood, and the oschema gives you everything except what the service does.** You write the methods. The types, the packing, the ids, the client and the list of methods come from the schema. The socket, the sessions and the live streams come from one library.
 
-We tried it with the domain `logs` of hero_proc. The result is a server that Hero's own Rust client cannot tell from a Rust one.
+We tried it with the domain `logs` of hero_proc. The result is a server that Hero's own Rust client cannot tell from a Rust one. That first service is no longer in the repo (it is in git, commit 2379966); the example is now the planner.
 
 ## What there is
 
 | Folder | What it is | Lines |
 |---|---|---|
-| `oschema/` | the parser and the generator, written in Blood | 1,690 |
-| `rpcbin/` | the shared library: packing, ids, server, client, sessions, live streams | 2,070 |
-| `logs/` | the service: 95 lines are its methods, the rest is wiring and a test program | 300 |
+| `oschema_generator/` | the parser and the generator, written in Blood | 1,690 |
+| `lib/rpcbin/` | the shared library: packing, ids, server, client, sessions, live streams | 2,070 |
+| `lib/store/` | the rows of a service in SQLite | |
+| `planner/` | the example service: hero_planner in Blood | 2,400 |
 | `cases/` | a schema with every construct, and the bytes that Rust makes of it | |
 
 ## What is proven
@@ -25,7 +26,7 @@ We tried it with the domain `logs` of hero_proc. The result is a server that Her
 
 ## What it is not
 
-- **It is research.** No service of Hero runs on it. `logs` keeps its entries in memory.
+- **It is research.** No service of Hero runs on it.
 - **Blood is pre-alpha** (0.0.25). It changes without looking back, and we met faults in its compiler. See [What Blood Is Like](07_what_blood_is_like.md).
 - **It is not faster than Rust.** It answers 60 to 70% as many questions per second as a Rust service. See [How It Was Tested](08_how_it_was_tested.md).
 

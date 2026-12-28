@@ -5,7 +5,6 @@
 export PATH := $(HOME)/.local/blood:$(PATH)
 BIN := target/bin
 PLANNER := services/hero_planner/oschemas hero_planner planner planner
-LOGS := services/hero_proc/oschemas hero_proc logs logs logs
 CASES := cases/oschemas cases cases cases
 MODE ?= --dev
 
@@ -21,12 +20,10 @@ generator: ## build the generator from its source
 
 gen: generator ## write gen/ of every service from its schema
 	@$(BIN)/oschema gen $(PLANNER)
-	@$(BIN)/oschema gen $(LOGS)
 	@$(BIN)/oschema gen $(CASES)
 
 gen-check: generator ## fail when gen/ is not what the schemas say
 	@$(BIN)/oschema check $(PLANNER)
-	@$(BIN)/oschema check $(LOGS)
 	@$(BIN)/oschema check $(CASES)
 
 check: gen ## types and ownership of all packages
@@ -38,11 +35,11 @@ lint: gen ## style
 test: gen ## the tests of the packages; nothing has to run
 	@blood test
 
-build: gen ## the programs: planner, its checker, logs, the test client. MODE= builds for release
-	@$(MAKE) --no-print-directory -j 2 $(BIN)/planner $(BIN)/planner_check $(BIN)/logs $(BIN)/compat
+build: gen ## the programs: planner, its checker, the test client. MODE= builds for release
+	@$(MAKE) --no-print-directory -j 2 $(BIN)/planner $(BIN)/planner_check $(BIN)/compat
 
 # Blood knows itself what is new, so these are always asked for.
-$(BIN)/planner $(BIN)/logs $(BIN)/compat: FORCE
+$(BIN)/planner $(BIN)/compat: FORCE
 	@blood build $(MODE) $(notdir $@).main -o $@
 $(BIN)/planner_check: FORCE
 	@blood build $(MODE) planner.check.main -o $@
