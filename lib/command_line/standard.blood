@@ -8,7 +8,7 @@ pub struct About {
     pub name: str,
     pub version: str,
     pub line: str,
-    /// 40 hex digits, or empty when something was not committed.
+    /// 40 hex digits, or empty when it is not known or something was not committed.
     pub commit: str = "",
     /// Help lines of the commands that are its own.
     pub own: str = "",
@@ -256,7 +256,7 @@ priv fn number(text: str) -> Option<u64> { let n: Option<u64> = try std.num.pars
 
 priv fn who(a: About, json: bool) needs { std.sys.Stdio } {
     say(if json { "{\"name\":\"${a.name}\",\"version\":\"${a.version}\",\"commit\":\"${a.commit}\",\"language\":\"blood\"}" }
-        else { "${a.name} ${a.version} ${if a.commit == "" { "(not committed)" } else { a.commit }}" })
+        else { "${a.name} ${a.version} ${if a.commit == "" { "(commit not known)" } else { a.commit }}" })
 }
 
 /// The commit as the RPC server wants it.

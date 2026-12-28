@@ -148,6 +148,10 @@ pub fn stop(name: str) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs,
 pub fn remove(name: str) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock } fails { Trouble } {
     let _ = stop(name)?
     for k in kept() { if k.name == name && k.by == Keeper.HeroProc { let _ = proc(["service", "remove", name.clone()])? } }
+    // The folder of its socket, when nothing is in it any more.
+    let socket = rpcbin.socket_of(name)
+    let folder = socket[0..socket.len() - "/rpc_bin.sock".len()].clone()
+    if is_name(name) && (try std.sys.Fs.list(folder)) is .Ok(there) && there.len() == 0 { std.sys.Fs.remove_tree(folder) ?? () }
 }
 
 /// What it was started with, or nothing when that is not known.

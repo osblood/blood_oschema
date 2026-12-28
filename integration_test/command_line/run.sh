@@ -33,6 +33,8 @@ round hero_proc
 has "not kept any more" "$p" --delete
 has "nothing of" "$p" --list
 round screen --screen
+has "not kept any more" "$p" --delete
+[ ! -e "${PATH_SOCKETS:-$HOME/hero/var/sockets}/local/$n" ] || bad "the folder of the socket is left"
 [ -z "$(screen -ls | grep "blood.$n")" ] || bad "a screen is left"
 # Not told, but found out: here is no hero_proc.
 ( export PATH_ROOT=/none PATH=/usr/bin:/bin; round screen )
