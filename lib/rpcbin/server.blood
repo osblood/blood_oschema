@@ -184,7 +184,7 @@ priv fn turn(s: Server, t: Turn) needs { Handler, Desk, Streams, std.sys.Net, st
     let fd = std.os.from_raw(t.raw)
     defer { let _ = std.os.into_raw(move fd) }
     let next: Done = try {
-        let .Some(m) = read_message_within(fd, MAX_CALL + 64, STALL_MS)? else { return Desk.back(.Over { conn: t.conn }) }
+        let .Some(m) = read_message_within(fd, MAX_LOCAL_CALL + 64, STALL_MS)? else { return Desk.back(.Over { conn: t.conn }) }
         match answer(s, t, m)? {
             .Say { message } => { send_message_within(fd, message, STALL_MS)?; Done.Idle { conn: t.conn } },
             .Open { message, sub } => {

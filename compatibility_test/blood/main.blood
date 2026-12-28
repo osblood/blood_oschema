@@ -3,6 +3,7 @@
 ///     compat run SERVICE [fresh]     does every step on that service, and prints the answers
 ///     compat same FILE FILE [NAME]   compares what two runs printed; in NAME the amount of this moment may differ
 ///     compat fill SERVICE N          writes N rows by 16 writers at once, and looks whether all are there
+///     compat large SERVICE           writes a row of 4 MB, and reads it back
 ///     compat crash SERVICE           writes until the server is killed, and looks what was lost
 ///     compat leave SERVICE           makes the demo project and some rows, and leaves them
 ///     compat exports SERVICE         prints everything that the service has
@@ -91,13 +92,14 @@ pub fn main() -> u8 {
             if args.len() == 3 && args[0] == "fill" { return fill(peer_of(args[1])?, std.text.parse_u64(args[2]) ?? 0)? }
             if args.len() == 2 {
                 match args[0] {
+                    "large" => return large(peer_of(args[1])?)?,
                     "crash" => return crash(peer_of(args[1])?)?,
                     "leave" => return leave(peer_of(args[1])?)?,
                     "exports" => return exports(peer_of(args[1])?)?,
                     _ => (),
                 }
             }
-            std.sys.Stdio.eprintln("compat run SERVICE [fresh] | same FILE FILE | fill SERVICE N | crash SERVICE | leave SERVICE | exports SERVICE")
+            std.sys.Stdio.eprintln("compat run SERVICE [fresh] | same FILE FILE | fill SERVICE N | large SERVICE | crash SERVICE | leave SERVICE | exports SERVICE")
             2
         } catch {
             rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 },

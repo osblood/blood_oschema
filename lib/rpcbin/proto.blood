@@ -11,6 +11,8 @@ pub const KIND_INFO: u8 = 0x2f
 /// Most bytes of a call, and of an answer.
 pub const MAX_CALL: u64 = 2097152
 pub const MAX_ANSWER: u64 = 67108864
+/// On a socket of this Hero a call may be as large as an answer; `MAX_CALL` is for calls from elsewhere.
+pub const MAX_LOCAL_CALL: u64 = MAX_ANSWER
 
 /// What a reply says about the call (spec page 12, Errors and Repeats).
 @derive(Copy, Eq, Show)

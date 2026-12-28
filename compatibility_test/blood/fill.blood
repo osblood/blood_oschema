@@ -57,6 +57,20 @@ pub fn fill(peer: rpcbin.Peer, n: u64) -> u8 needs { std.sys.Net, std.sys.Stdio,
     if sids.len() == n / WRITERS * WRITERS && own.len() == sids.len() && gone == 0 { 0 } else { 1 }
 }
 
+/// A card with 4 MB of notes: more than a call from another Hero may be, and allowed on this socket.
+pub fn large(peer: rpcbin.Peer) -> u8 needs { std.sys.Net, std.sys.Stdio, std.sys.Clock } fails { rpcbin.Fault } {
+    let (project, board) = place_of_cards(peer)?
+    let notes = ""
+    for _ in 0..262144 { notes.push("sixteen letters ") }
+    provide { planner.board.BoardRows.Remote(peer) } {
+        let sid: str = planner.board.BoardRows.card_set(planner.board.Card { project_sid: project.clone(), board_sid: board.clone(), column: "Backlog", title: "test_ large", notes: notes.clone(), owner_sid: "" })?
+        let same = planner.board.BoardRows.card_get(sid)?.notes == notes
+        let _ = planner.board.BoardRows.card_delete(sid)?
+        std.sys.Stdio.eprintln("a call of ${notes.len()} bytes ${if same { "came back whole" } else { "came back different" }}")
+        if same { 0 } else { 1 }
+    }
+}
+
 /// Writes until the server is killed, waits until it is there again, and looks for every row that it
 /// had said was written.
 pub fn crash(peer: rpcbin.Peer) -> u8 needs { std.sys.Net, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
