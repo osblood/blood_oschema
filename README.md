@@ -10,7 +10,7 @@ make start      # the planner in Blood, under hero_proc; also: stop restart stat
 make help       # everything else
 ```
 
-It needs Blood 0.0.25 in `~/.local/blood`, and `blood_lib` beside this repo (`make` lets `lab` fetch it).
+It needs Blood 0.0.25 and `blood_lib` beside this repo. `make setup` installs what is missing.
 
 | Folder | What it holds |
 |---|---|
