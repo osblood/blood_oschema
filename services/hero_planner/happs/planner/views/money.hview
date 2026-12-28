@@ -149,13 +149,13 @@ PlannerShell page="money" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                             Column gap=0.5
                                 Text c.name weight=medium
                                 if c.description != ""
-                                    Text c.description size=12 tone=mut
+                                    Text c.description size=14 tone=mut
                         Col "Kind" by=c.kind width="120px"
                             Badge (c.kind != "" ? c.kind : "general")
                         Col "Budget" by=c.budget width="140px" align=right
                             Text (string(int(c.budget)) + " " + (c.currency != "" ? c.currency : active_currency)) mono=true weight=medium
                         Col "Owner" by=c.owner_sid width="140px"
-                            Text mem_names[?(mem_sids.indexOf(c.owner_sid))].orValue("—") size=12 tone=mut
+                            Text mem_names[?(mem_sids.indexOf(c.owner_sid))].orValue("—") size=14 tone=mut
                         Col "" width="85px" align=right
                             Button "Delete" size=sm tone=danger disabled=delete_cost_center.running
                                 on click: delete_cost_center(sid=string(c.?sid.orValue("0000")), name=c.name)
@@ -181,7 +181,7 @@ PlannerShell page="money" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                                 Select value<=>rc_owner options=owner_opts labels=owner_labels width="160px"
                         Field label="Description"
                             TextInput value<=>rc_desc placeholder="Optional notes" width="200px"
-                        Button "Add Revenue Center" tone=primary disabled=(rc_name.trim() == "" || add_revenue_center.running)
+                        Button "Add Revenue Center" disabled=(rc_name.trim() == "" || add_revenue_center.running)
                             on click: add_revenue_center()
 
                     Table rc_rows as r key=r.?sid.orValue("0000") density="compact" narrow=0 page_size=20
@@ -189,13 +189,13 @@ PlannerShell page="money" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                             Column gap=0.5
                                 Text r.name weight=medium
                                 if r.description != ""
-                                    Text r.description size=12 tone=mut
+                                    Text r.description size=14 tone=mut
                         Col "Kind" by=r.kind width="120px"
                             Badge (r.kind != "" ? r.kind : "general")
                         Col "Expected" by=r.expected width="140px" align=right
                             Text (string(int(r.expected)) + " " + (r.currency != "" ? r.currency : active_currency)) mono=true weight=medium
                         Col "Owner" by=r.owner_sid width="140px"
-                            Text mem_names[?(mem_sids.indexOf(r.owner_sid))].orValue("—") size=12 tone=mut
+                            Text mem_names[?(mem_sids.indexOf(r.owner_sid))].orValue("—") size=14 tone=mut
                         Col "" width="85px" align=right
                             Button "Delete" size=sm tone=danger disabled=delete_revenue_center.running
                                 on click: delete_revenue_center(sid=string(r.?sid.orValue("0000")), name=r.name)

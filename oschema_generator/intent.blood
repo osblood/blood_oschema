@@ -1,0 +1,164 @@
+/// `intent.otoml` beside the schemas: what people want when they need a domain or a method, in their own
+/// words. It goes in the OpenRPC document as `x-hero-intent`, by the rules of `herolib_oschema::intent`.
+///
+/// An intent never stops a build. When one is wrong none of the service is used, and a warning says why.
+namespace oschema
+
+priv const FORMAT: str = "hero.intent/1"
+
+pub struct NotFor { pub text: str, pub see: str }
+
+pub struct Intention { pub name: str, pub summary: str, pub purposes: Vec<str>, pub not_for: Vec<NotFor> }
+
+pub struct Intent {
+    pub domain: str,
+    pub about: Intention,
+    pub keywords: Vec<str>,
+    pub methods: Vec<Intention>,
+    /// The schema is another one now than when this was written.
+    pub stale: bool,
+}
+
+priv fn field_of(t: toml.Value, key: str) -> Option<toml.Value> {
+    if t is .Table { entries } { for e in entries { if e.key == key { return .Some(e.value.clone()) } } }
+    .None
+}
+
+priv fn text_in(t: toml.Value, key: str) -> str { if field_of(t, key) is .Some(v) && v is .Str { v: text } { text.clone() } else { "" } }
+
+priv fn items_in(t: toml.Value, key: str) -> Vec<toml.Value> { if field_of(t, key) is .Some(v) && v is .Array { items } { items.clone() } else { [] } }
+
+priv fn texts_in(t: toml.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for v in items_in(t, key) { if v is .Str { v: text } { out.push(text.clone()) } }
+    out
+}
+
+priv fn intention(t: toml.Value, name: str) -> Intention {
+    Intention {
+        name: name.clone(), summary: text_in(t, "summary"), purposes: texts_in(t, "purposes"),
+        not_for: [NotFor { text: text_in(n, "text"), see: text_in(n, "see") } for n in items_in(t, "not_for")],
+    }
+}
+
+/// A purpose without its signs and its case: two that differ only in those are one.
+priv fn bare_words(s: str) -> str {
+    let out = ""
+    let lower = std.text.lower(s)
+    for i in 0..lower.len() {
+        let c = lower.byte(i)
+        if c == ' ' || c == '\t' || c == '\n' || c >= 128 || (c >= 'a' && c <= 'z') || digit(c) {
+            // One letter may be more bytes: they are taken together below.
+            if c < 128 { out.push(lower[i..i + 1]) } else if lower.is_char_boundary(i) {
+                let end = i + 1
+                while end < lower.len() && !lower.is_char_boundary(end) { end += 1 }
+                out.push(lower[i..end])
+            }
+        }
+    }
+    std.text.join(pieces(out), " ")
+}
+
+priv fn check_purposes(it: Intention, least: u64, most: u64, place: str) fails { Wrong } {
+    let n = it.purposes.len()
+    if n < least || n > most { fail not_right(place, "${it.name}: $n purposes, and it must have $least to $most") }
+    let seen: Vec<str> = []
+    for p in it.purposes {
+        let words = bare_words(p)
+        if seen.contains(words) { fail not_right(place, "${it.name}: the purpose \"$p\" is there twice") }
+        seen.push(words)
+    }
+}
+
+priv fn not_right(file: str, what: str) -> Wrong { Wrong { file: file.clone(), line: 0, column: 0, what: what.clone() } }
+
+/// What is the same for the file of a service and the file of a domain.
+priv fn check_head(t: toml.Value, level: str, module: str, place: str) fails { Wrong } {
+    if text_in(t, "format") != FORMAT { fail not_right(place, "its `format` is not $FORMAT") }
+    let found = text_in(t, "level")
+    if (if found == "" { "domain" } else { found }) != level { fail not_right(place, "its `level` is not `$level`") }
+    if text_in(t, "module") != module { fail not_right(place, "its `module` is not `$module`") }
+    check_purposes(intention(t, text_in(t, "module")), 3, 30, place)?
+}
+
+priv fn toml_file(path: str) -> Option<toml.Value> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
+    if !std.sys.Fs.exists(path)? { return .None }
+    let text = std.sys.Fs.read_text(path)?
+    // The first line of OTOML says that it is that.
+    if text.starts_with("O:\n") { text = text[3..text.len()].clone() }
+    .Some(toml.parse(text) catch { toml.Error { line, msg, .. } => fail Wrong { file: path.clone(), line, column: 1, what: msg } })
+}
+
+/// The hash of what a domain says, and of all it takes from others: the same number as in Rust.
+priv fn source_hash(s: Schema, d: Domain) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let h = std.crypto.Sha256.new()
+    h.update(std.bytes.of_str(FORMAT))
+    for f in schema_files(d.dir)? {
+        h.update(std.bytes.of_str(f))
+        h.update([0u8])
+        h.update(std.sys.Fs.read("${d.dir}/$f")?)
+        h.update([0u8])
+    }
+    let others: Vec<str> = []
+    for m in d.imports { if !others.contains(m.domain) { others.push(m.domain.clone()) } }
+    others.sort_by() { a, b => std.text.cmp(a, b) }
+    for name in others { if s.domain(name) is .Some(i) { h.update(std.bytes.of_str(source_hash(s, s.domains[i])?)) } }
+    "sha256:${rpcbin.hex(h.finish())}"
+}
+
+/// The intent of each domain, in the order of the domains.
+pub fn load_intents(s: Schema, root: str) -> Vec<Option<Intent>> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let none: Vec<Option<Intent>> = [.None for _ in 0..s.domains.len()]
+    try { intents(s, root)? } catch {
+        Wrong { file, what, .. } => { std.sys.Stdio.eprintln("warning: no intents are used: $file: $what"); none },
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("warning: no intents are used: an intent.otoml is not UTF-8"); none },
+        std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path },
+    }
+}
+
+priv fn intents(s: Schema, root: str) -> Vec<Option<Intent>> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
+    let top = "$root/intent.otoml"
+    if toml_file(top)? is .Some(t) && text_in(t, "level") == "module" { check_head(t, "module", s.service, top)? }
+    let out: Vec<Option<Intent>> = []
+    for d in s.domains { out.push(intent_of(s, d)?) }
+    out
+}
+
+priv fn intent_of(s: Schema, d: Domain) -> Option<Intent> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
+    let place = "${d.dir}/intent.otoml"
+    let .Some(t) = toml_file(place)? else { return .None }
+    if text_in(t, "level") == "module" { return .None }
+    check_head(t, "domain", s.service, place)?
+    if text_in(t, "domain") != d.name { fail not_right(place, "its `domain` is not `${d.name}`") }
+    let methods: Vec<Intention> = []
+    for m in items_in(t, "method") {
+        let it = intention(m, text_in(m, "name"))
+        for x in methods { if x.name == it.name { fail not_right(place, "`${it.name}` is there twice") } }
+        let known = false
+        for x in d.methods { if x.name == it.name { known = true } }
+        if !known { fail not_right(place, "there is no method `${it.name}`") }
+        check_purposes(it, 2, 10, place)?
+        methods.push(it)
+    }
+    .Some(Intent { domain: d.name.clone(), about: intention(t, s.service), keywords: texts_in(t, "keywords"), methods, stale: text_in(t, "source_hash") != source_hash(s, d)? })
+}
+
+priv fn intention_json(it: Intention, stale: bool) -> Obj {
+    let others = [obj([("text", json(n.text)), ("see", json(n.see))]).text() for n in it.not_for]
+    obj([("summary", json(it.summary)), ("purposes", texts(it.purposes)), ("not_for", list(others)), ("stale", if stale { "true" } else { "false" })])
+}
+
+/// Adds what an intent says to the document of its domain.
+pub fn add_intent(mut info: Obj, mut docs: Vec<Doc>, x: Intent) {
+    let o = intention_json(x.about, x.stale)
+    for (k, v) in [("format", FORMAT), ("module", x.about.name.clone()), ("domain", x.domain.clone())] { o.put(k, json(v)) }
+    o.put("keywords", texts(x.keywords))
+    info.put("x-hero-intent", o.text())
+    for i in 0..docs.len() {
+        for it in x.methods {
+            if it.name != docs[i].name { continue }
+            if docs[i].summary == it.name && it.summary.len() > 0 { docs[i].said.put("summary", json(it.summary)) }
+            docs[i].said.put("x-hero-intent", intention_json(it, x.stale).text())
+        }
+    }
+}

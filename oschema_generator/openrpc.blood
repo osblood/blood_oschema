@@ -1,0 +1,647 @@
+/// The OpenRPC document of a domain: what hero_router, the Navigator and an AI read about a service. The same
+/// document, word for word, as `herolib_oschema` makes in Rust (`oschema/openrpc.rs` and `json_schema.rs`),
+/// so nobody can see in which language a service is written. `make test-compat` compares the two.
+namespace oschema
+
+/// A JSON object that is being made: its values are JSON already. Keys come out sorted, as in Rust.
+pub struct Obj {
+    priv all: Map<str, str>,
+    /// Its `description`, not yet as JSON.
+    priv about: str = "",
+}
+
+pub fn json(s: str) -> str { std.json.encode(s) }
+
+pub fn list(items: Vec<str>) -> str { "[${std.text.join(items, ",")}]" }
+
+pub fn texts(items: Vec<str>) -> str { list([json(x) for x in items]) }
+
+pub fn obj(pairs: Vec<(str, str)>) -> Obj {
+    let o = Obj { all: Map.new() }
+    for (k, v) in pairs { o.put(k, v) }
+    o
+}
+
+pub fn Obj.put(mut o: Obj, key: str, value: str) { o.all.insert(key.clone(), value.clone()) }
+
+pub fn Obj.text(o: Obj) -> str {
+    let keys = [k.clone() for k in o.all.keys_view()]
+    if o.about.len() > 0 { keys.push("description") }
+    keys.sort_by() { a, b => std.text.cmp(a, b) }
+    let out = "{"
+    for i in 0..keys.len() {
+        if i > 0 { out.push(",") }
+        out.push(json(keys[i]))
+        out.push(":")
+        if keys[i] == "description" && o.about.len() > 0 { out.push(json(o.about)) } else { out.push(o.all.lookup(keys[i]) ?? "null") }
+    }
+    out.push("}")
+    out
+}
+
+/// `{"type": <kind>}` with its description.
+priv fn typed(kind: str, about: str) -> Obj {
+    let o = obj([("type", json(kind))])
+    o.about = about.clone()
+    o
+}
+
+/// A whole number from 0.
+priv fn counted(about: str) -> str { let o = typed("integer", about); o.put("minimum", "0"); o.text() }
+
+priv fn to(name: str) -> Obj { obj([("$$ref", json("#/components/schemas/$name"))]) }
+
+priv fn array_of(of: str, about: str) -> str { let o = typed("array", about); o.put("items", of); o.text() }
+
+/// `result`, or an input, of a method.
+priv fn part(name: str, schema: str, about: str, required: Option<bool>) -> str {
+    let o = obj([("name", json(name)), ("schema", schema.clone())])
+    o.about = about.clone()
+    if required is .Some(yes) { o.put("required", if yes { "true" } else { "false" }) }
+    o.text()
+}
+
+priv const SID_ABOUT: str = "SmartID of the target row"
+
+/// What `set` takes.
+priv fn data_about(ty: str, wire: str) -> str {
+    "A full `$ty` object — the same schema `${wire}_get` returns. Leave `sid` empty/absent to **create** (the server mints it); set it to a server-issued `sid` to **update** that row. You never choose a `sid` yourself."
+}
+
+// What a comment says.
+
+priv fn blank(c: u8) -> bool { c == ' ' || c == '\t' }
+
+/// Behind `[word]` or `[word:word]` at `i`; 0 when there is none.
+priv fn marker_end(s: str, i: u64) -> u64 {
+    let at = i + 1
+    while at < s.len() && blank(s.byte(at)) { at += 1 }
+    at = ident_end(s, at)
+    if at > 0 && at < s.len() && s.byte(at) == ':' { at = ident_end(s, at + 1) }
+    if at == 0 { return 0 }
+    while at < s.len() && blank(s.byte(at)) { at += 1 }
+    if at < s.len() && s.byte(at) == ']' { at + 1 } else { 0 }
+}
+
+priv fn ident_end(s: str, i: u64) -> u64 {
+    if i >= s.len() || !letter(s.byte(i)) { return 0 }
+    let at = i + 1
+    while at < s.len() && (letter(s.byte(at)) || digit(s.byte(at)) || s.byte(at) == '-') { at += 1 }
+    at
+}
+
+priv fn quote_end(s: str, i: u64) -> u64 {
+    let at = i + 1
+    while at < s.len() {
+        if s.byte(at) == '\\' && at + 1 < s.len() { at += 2; continue }
+        if s.byte(at) == '"' { return at + 1 }
+        at += 1
+    }
+    at
+}
+
+priv fn pieces(s: str) -> Vec<str> { [w.clone() for w in std.text.replace(std.text.replace(s, "\t", " "), "\n", " ").split(" ") if w.len() > 0] }
+
+/// The line without its markers, and how many there were.
+priv fn no_markers(s: str) -> (str, u64) {
+    let out = ""
+    let count: u64 = 0
+    let i: u64 = 0
+    let from: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == '"' { i = quote_end(s, i); continue }
+        let end = if s.byte(i) == '[' { marker_end(s, i) } else { 0u64 }
+        if end == 0 { i += 1; continue }
+        out.push(s[from..i])
+        count += 1
+        i = end
+        from = end
+    }
+    out.push(s[from..s.len()])
+    (std.text.join(pieces(out), " "), count)
+}
+
+priv fn drawn(word: str) -> bool {
+    for c in word.chars() {
+        let known = c == 0x2500 || c == 0x2501 || c == 0x2550 || c == 0x2d || c == 0x3d || c == 0x5f || c == 0x7e || c == 0x2a || c == 0x23
+        if !known { return false }
+    }
+    true
+}
+
+/// `── jobs ─────`: a line that parts, and says nothing.
+priv fn is_rule(s: str) -> bool {
+    let words = pieces(s)
+    if words.len() == 0 || !drawn(words[0]) || !drawn(words[words.len() - 1]) { return false }
+    for w in words {
+        let n: u64 = 0
+        for _ in w.chars() { n += 1 }
+        if n >= 3 && drawn(w) { return true }
+    }
+    false
+}
+
+pub fn said(doc: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for line in doc {
+        let (text, markers) = no_markers(line)
+        if (markers > 0 && pieces(text).len() <= 1) || is_rule(line) || text.len() == 0 { continue }
+        out.push(text)
+    }
+    std.text.join(out, " ")
+}
+
+// Types.
+
+priv const NONBLANK: str = r#"[^\s\u0000-\u0008\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]"#
+priv const OCUR: str = r#"[{"type":"string","minLength":1,"maxLength":5,"pattern":"^[a-z0-9]+$","description":"Asset code (lowercase, e.g. usd, eur, btc)"},{"type":"integer","minimum":0,"description":"Amount in micro-units (1 unit = 1,000,000 micro-units)"}]"#
+priv const OADDRESS: str = r##"{"country":{"type":"string","minLength":2,"maxLength":2,"pattern":"^[a-z]{2}$","description":"ISO 3166-1 alpha-2 country code (lowercase)"},"region":{"type":"string","description":"First-level administrative division"},"city":{"type":"string","description":"Municipality or settlement name"},"postal_code":{"type":"string","description":"Postal/ZIP code"},"street":{"type":"string","description":"Street or road name"},"number":{"type":"string","description":"Building or plot identifier"},"unit":{"type":"string","description":"Sub-location (apartment, suite, floor)"},"location":{"$ref":"#/components/schemas/olocation"}}"##
+
+priv fn between(least: str, most: str) -> Obj { obj([("type", json("integer")), ("minimum", least.clone()), ("maximum", most.clone())]) }
+
+priv fn plain_type(name: str) -> Obj {
+    match name {
+        "bool" => typed("boolean", ""),
+        "u8" => between("0", "255"),
+        "u16" => between("0", "65535"),
+        "u32" => between("0", "4294967295"),
+        "u64" => obj([("type", json("integer")), ("minimum", "0")]),
+        "i8" => between("-128", "127"),
+        "i16" => between("-32768", "32767"),
+        "i32" => between("-2147483648", "2147483647"),
+        "i64" => typed("integer", ""),
+        "f32" => obj([("type", json("number")), ("x-bits", "32")]),
+        "f64" => typed("number", ""),
+        "str" => typed("string", ""),
+        "obin" => obj([("type", json("array")), ("format", json("obin")), ("items", between("0", "255").text())]),
+        "sid" => {
+            let o = obj([("type", json("string")), ("minLength", "4"), ("maxLength", "6"), ("pattern", json(r#"^[0-9a-z]+$"#))])
+            o.about = "Smart ID - unique identifier (4-6 chars, base-36)"
+            o
+        },
+        "otime" => {
+            let o = between("0", "4294967295")
+            o.put("format", json("otime"))
+            o.put("examples", "[1735689600,2147483647]")
+            o.about = "UTC timestamp as Unix epoch seconds (u32, valid 1970-2106)"
+            o
+        },
+        "ocur" => {
+            let o = obj([("type", json("array")), ("prefixItems", OCUR), ("minItems", "2"), ("maxItems", "2"), ("examples", r#"[["usd",1250000],["eur",10000000]]"#)])
+            o.about = "Currency amount as [asset, micro_units] tuple"
+            o
+        },
+        "olocation" => {
+            let o = obj([("type", json("string")), ("pattern", json(r#"^\(-?\d+\.?\d*,-?\d+\.?\d*,\d+\)$"#)), ("examples", r#"["(47.376887,8.541694,1000)","(51.507351,-0.127758,500)"]"#)])
+            o.about = "Geographic location as (latitude,longitude,radius_meters)"
+            o
+        },
+        "oaddress" => {
+            let o = obj([("type", json("object")), ("properties", OADDRESS), ("required", r#"["country"]"#)])
+            o.about = "Planet-scale civic address"
+            o
+        },
+        _ => obj([]),
+    }
+}
+
+pub fn schema_of(s: Schema, ty: u64) -> Obj {
+    match s.nodes[ty] {
+        Ty.Prim { name } => plain_type(name),
+        Ty.Named { name } => to(name),
+        Ty.List { of } => obj([("type", json("array")), ("items", schema_of(s, of).text())]),
+        Ty.Dict { of } => obj([("type", json("object")), ("additionalProperties", schema_of(s, of).text())]),
+        Ty.Tuple { of } => obj([("type", json("array")), ("prefixItems", list([schema_of(s, x).text() for x in of])), ("minItems", "${of.len()}"), ("maxItems", "${of.len()}")]),
+        Ty.Word { text } => obj([("const", json(text))]),
+        Ty.Number { value } => obj([("const", "$value")]),
+        Ty.Object { fields } => object_of(s, fields),
+        Ty.Union { of } => {
+            let (words, numbers): (Vec<str>, Vec<str>) = ([], [])
+            for x in of {
+                if s.nodes[x] is Ty.Word { text } { words.push(json(text)) }
+                if s.nodes[x] is Ty.Number { value } { numbers.push("$value") }
+            }
+            if words.len() == of.len() { obj([("type", json("string")), ("enum", list(words))]) }
+            else if numbers.len() == of.len() { obj([("type", json("integer")), ("enum", list(numbers))]) }
+            else { obj([("oneOf", list([schema_of(s, x).text() for x in of]))]) }
+        },
+        // Written by `find_params`, which knows the row.
+        Ty.Filter { .. } => obj([]),
+    }
+}
+
+priv fn object_of(s: Schema, fields: Vec<Field>) -> Obj {
+    let props = obj([])
+    let required: Vec<str> = []
+    for f in fields {
+        let o = schema_of(s, f.ty)
+        let is_list = s.nodes[f.ty] is Ty.List { .. }
+        if f.least > 0 { o.put(if is_list { "minItems" } else { "minLength" }, "${f.least}") }
+        if f.nonblank { o.put("pattern", json(NONBLANK)) }
+        if f.points is .Some(p) {
+            // In a list each entry points on its own.
+            let at = if s.nodes[f.ty] is Ty.List { of } { schema_of(s, of) } else { obj([]) }
+            let marks: Vec<(str, str)> = [("x-ref", json(p.to))]
+            if p.domain.len() > 0 { marks.push(("x-ref-domain", json(p.domain))) }
+            if p.restrict { marks.push(("x-ref-on-delete", json("restrict"))) }
+            for (k, v) in marks { if is_list { at.put(k, v) } else { o.put(k, v) } }
+            if is_list { o.put("items", at.text()) }
+        }
+        let about = said(f.doc)
+        if about.len() > 0 { o.about = if o.about.len() > 0 { "$about ${o.about}" } else { about.clone() } }
+        let default = if f.default is .Some(lit) { Option.Some(value_of(lit)) } else { empty_value(s, f, about) }
+        if default is .Some(v) { o.put("default", v) } else if !f.optional { required.push(f.name.clone()) }
+        props.put(f.name, o.text())
+    }
+    let out = obj([("type", json("object")), ("properties", props.text())])
+    if required.len() > 0 { out.put("required", texts(required)) }
+    out
+}
+
+priv fn value_of(lit: Lit) -> str {
+    match lit {
+        Lit.Text { text } => json(text),
+        Lit.Int { value } => "$value",
+        Lit.Float { text } => text.clone(),
+        Lit.Bool { value } => if value { "true" } else { "false" },
+        Lit.Empty => "[]",
+    }
+}
+
+/// A field that may be left out because its empty value says the same.
+priv fn empty_value(s: Schema, f: Field, about: str) -> Option<str> {
+    if f.optional || f.filled { return .None }
+    match s.nodes[f.ty] {
+        Ty.List { .. } => .Some("[]"),
+        Ty.Dict { .. } => .Some("{}"),
+        Ty.Prim { name } => match name {
+            // The empty text is no id, unless the comment says what it means.
+            "str" => if is_id(f.name) && !says_empty(about) { Option.None } else { Option.Some("\"\"") },
+            "bool" => Option.Some("false"),
+            "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" => Option.Some("0"),
+            "f32" | "f64" => Option.Some("0.0"),
+            _ => Option.None,
+        },
+        _ => .None,
+    }
+}
+
+priv fn is_id(name: str) -> bool {
+    for w in ["id", "sid", "key", "path", "url", "uri"] { if name == w || name.ends_with("_$w") { return true } }
+    false
+}
+
+priv fn says_empty(about: str) -> bool {
+    let all = std.text.join(pieces(std.text.lower(about)), "")
+    for w in ["\"\"=", "\"\"means", "''=", "empty=", "emptymeans", "emptymatches"] { if all.contains(w) { return true } }
+    false
+}
+
+// The schemas that belong to a stored type.
+
+priv const STAMP: str = "Server-assigned timestamp: seconds since the Unix epoch, as a decimal string. Optional on input; always present on read."
+priv const TRANSLATED: str = "Read-side only: the names of the translatable fields that were genuinely returned in the requested `lang`. Absent unless the read passed `lang`. A translatable field NOT listed here fell back to its source text — the value is real, but it is the original language, not a translation. Ignored on input."
+
+priv fn closed(title: str, about: str, props: Obj, required: Vec<str>) -> str {
+    let o = obj([("type", json("object")), ("title", json(title)), ("properties", props.text()), ("additionalProperties", "false")])
+    o.about = about.clone()
+    if required.len() > 0 { o.put("required", texts(required)) }
+    o.text()
+}
+
+/// The fields of a stored type as they were written, without those the server adds.
+priv fn written(s: Schema, def: Def) -> Vec<Field> {
+    let Ty.Object { fields } = s.nodes[def.ty] else { return [] }
+    [f.clone() for f in fields if !BASE_FIELDS.contains(f.name) && f.name != "translated_fields"]
+}
+
+priv fn stored_schema(s: Schema, def: Def) -> Obj {
+    let o = object_of(s, written(s, def))
+    let props = obj([])
+    let Ty.Object { fields } = s.nodes[def.ty] else { return o }
+    for f in fields {
+        let one = match f.name {
+            "sid" => {
+                let x = obj([("type", json("string")), ("pattern", json(r#"^[0-9a-z]{4,6}$"#)), ("minLength", "4"), ("maxLength", "6")])
+                x.about = "SmartID for storage: four to six lowercase letters and digits (base-36). Server-assigned: omit on create, include on update to target the row."
+                x.text()
+            },
+            "created_at" | "updated_at" => { let x = typed("string", STAMP); x.put("pattern", json(r#"^[0-9]+$"#)); x.text() },
+            "translated_fields" => array_of(typed("string", "").text(), TRANSLATED),
+            _ => property(s, f),
+        }
+        props.put(f.name, one)
+    }
+    o.put("properties", props.text())
+    o
+}
+
+/// One field as it stands in `properties`.
+priv fn property(s: Schema, f: Field) -> str {
+    let whole = object_of(s, [f.clone()]).all.lookup("properties") ?? "{}"
+    // `{"name":<this>}`
+    whole[json(f.name).len() + 2..whole.len() - 1].clone()
+}
+
+priv fn find_params(s: Schema, d: Domain, def: Def) -> str {
+    let props = obj([])
+    for f in written(s, def) {
+        let .Some(kind) = filter_kind(s, d, f.ty) else { continue }
+        let (name, ops): (str, Vec<str>) = match kind {
+            "num" => ("num", ["eq", "gt", "gte", "lt", "lte", "range"]),
+            "word" => ("enum", ["eq", "one_of", "contains"]),
+            "bool" => ("bool", ["eq"]),
+            _ => ("str", ["eq", "one_of", "prefix", "contains"]),
+        }
+        let shape = obj([("op", obj([("type", json("string")), ("enum", texts(ops))]).text())])
+        let some = obj([("type", r#"["string","array"]"#), ("items", typed("string", "").text())])
+        match name {
+            "num" => {
+                shape.put("value", typed("number", "For every op but `range`.").text())
+                shape.put("lo", typed("number", "`range` only: the lower bound, inclusive.").text())
+                shape.put("hi", typed("number", "`range` only: the upper bound, inclusive.").text())
+            },
+            "bool" => { shape.put("value", typed("boolean", "").text()) },
+            "enum" => { some.about = "A variant; for `one_of`, a list of variants."; shape.put("value", some.text()) },
+            _ => { some.about = "`eq` and `one_of` (a list of values) are exact and case-sensitive; `prefix` and `contains` ignore case."; shape.put("value", some.text()) },
+        }
+        let o = obj([("type", json("object")), ("additionalProperties", "true"), ("properties", shape.text()), ("required", r#"["op"]"#), ("x-filter-kind", json(name))])
+        let by = if f.index { " (@index — answered by hero_indexer)" } else { "" }
+        let known = std.text.join(["`$x`" for x in ops], ", ")
+        o.about = "Optional filter on the `${f.name}` field$by. Shape: `{\"op\": …, \"value\": …}` (`range` takes `lo` and `hi` instead of `value`); `op` is one of $known."
+        props.put(f.name, o.text())
+    }
+    closed("${def.name}FindParams", "Filter parameters for `${snake(def.name)}.find`. Every field optional — omitting it matches any value.", props, [])
+}
+
+priv fn filter_ref(name: str, about: str) -> str { let o = to("${name}FindParams"); o.about = about.clone(); o.text() }
+
+priv fn page_req(name: str, filters: bool) -> str {
+    let props = obj([
+        ("offset", counted("Rows to skip, in `order`. An offset past the end is an empty page, not an error, and `total` is still reported.")),
+        ("limit", counted("Rows to return. Omitted means the verb's ceiling (1000 for `_page`, 200 for `_page_full`); `0` is an empty page, which is how to ask for `total` alone. A value above the ceiling is refused with -32602, never truncated to fit.")),
+    ])
+    let order = to("PageOrder")
+    order.about = "The order the window is cut in. Omitted means `sid_asc`."
+    props.put("order", order.text())
+    if filters { props.put("filter", filter_ref(name, "Narrow to matching rows BEFORE the window is cut — the same params and the same over-cap refusal as the type's `_find`. Omit to page the whole collection.")) }
+    closed("${name}PageReq", "One window of `${snake(name)}` rows. Every field is optional; the empty object is the first page at the verb's own ceiling, in mint order.", props, [])
+}
+
+/// A window: its rows under `key`, how many there are, and where the next one starts.
+priv fn page(title: str, about: str, key: str, rows: str) -> str {
+    closed(title, about, obj([
+        (key.clone(), rows.clone()),
+        ("total", counted("Rows this service matched before the window was cut. OPTIONAL: a service that hides rows from this caller withholds it rather than disclose a count of rows they may not see. Absent is not zero.")),
+        ("next_offset", counted("The `offset` for the next window, or absent when this window reached the end — or when it was a `limit: 0` count request, which has no next window to walk to. This is the loop variable: it is computed from the matched rows BEFORE anything is dropped, so a walk on it terminates correctly over a window with holes — which a count of what came back cannot promise.")),
+    ]), [key.clone()])
+}
+
+priv fn search_req(name: str, words: Vec<str>, filters: bool) -> str {
+    let query = typed("string", "The words to look for. A row matches when its @search fields (${std.text.join(words, ", ")}) hold every one of them, compared without case.")
+    query.put("minLength", "1")
+    let props = obj([("query", query.text()), ("limit", counted("Rows to return, best first. Omitted means 20; above 200 is refused with -32602."))])
+    if filters { props.put("filter", filter_ref(name, "Narrow the matching rows by @index fields — the same params as the type's `_find`. Omit to search every row.")) }
+    closed("${name}SearchReq", "A word search over `${snake(name)}` rows.", props, ["query"])
+}
+
+priv fn search_result(name: str) -> str {
+    closed("${name}SearchResult", "The `$name` rows a word search matched, best first.", obj([
+        ("items", array_of(to(name).text(), "The matching rows, hydrated, best first.")),
+        ("total", counted("How many rows match in all, before `limit`.")),
+    ]), ["items"])
+}
+
+priv const ORDER: str = "The order a window is cut in. `sid_asc` is ascending SmartID: mint order within one writer slot. `sid_desc` reverses it. It is not creation order across a whole table: in a table where a writer filled its slot and moved to another, the newer rows sort below the older ones. Named after the sid and not after time: `seed` and `apply` write authored sids beside an authored `created_at`, so on a seeded corpus mint order and chronological order are different orders too. A verb that must promise chronology sorts on a time stored in the row, such as `created_at`."
+
+// The methods of a stored type.
+
+priv fn verb(name: str, what: str, about: str, params: Vec<str>, result: str) -> Obj {
+    let o = obj([("name", json(name)), ("summary", json(what)), ("x-crud-kind", json(what)), ("params", list(params)), ("result", result.clone())])
+    o.about = about.clone()
+    o
+}
+
+priv fn result(schema: str, about: str) -> str { part("result", schema, about, .None) }
+
+/// A row method, by its name behind the type.
+priv fn stored_method(s: Schema, d: Domain, def: Def, what: str) -> Obj {
+    let ty = def.name.clone()
+    let wire = snake(ty)
+    let name = "${wire}_$what"
+    let text = typed("string", "").text()
+    let flag = typed("boolean", "").text()
+    let sid = part("sid", text, SID_ABOUT, .Some(true))
+    let fields = written(s, def)
+    let filters = false
+    for f in fields { if filter_kind(s, d, f.ty) is .Some(_) { filters = true } }
+    let o = match what {
+        "get" => verb(name, what, "Load a single `$ty` by SmartID.", [sid], result(to(ty).text(), "The loaded `$ty`.")),
+        "set" => verb(name, what, "Create or update a `$ty` (upsert) — the single write entry point; there is no separate `new`. Pass the whole `$ty` (same schema as `${wire}_get`). With an **empty/absent `sid`** the server **creates** the row and mints a fresh `sid`; with a **server-issued `sid`** it **updates** that row (and errors if no such row exists). `sid` is server-managed — never choose one yourself. `created_at` / `updated_at` are stamped by the server. Returns the row's SmartID.",
+            [part("data", to(ty).text(), data_about(ty, wire), .Some(true))], result(text, "The row's SmartID — freshly minted on create, unchanged on update.")),
+        "delete" => verb(name, what, "Delete a `$ty` by SmartID.", [sid], result(flag, "True if the row existed and was deleted; false if there was nothing to delete. Deleting an absent row is not an error, so a caller distinguishing a deletion from a no-op reads this flag rather than the absence of one.")),
+        "list" => verb(name, what, "Return an **array of strings, each a `$ty` SmartID (sid)** — the lightest-weight call for index-style listings. Pass each sid through `${wire}_get` (or use `${wire}_list_full`) to materialise the object. This is a full enumeration with no bound; narrow large collections with `${wire}_find`.",
+            [], result(array_of(text, ""), "Array of SmartID strings (sids).")),
+        "list_full" => verb(name, what, "Return every `$ty` **fully hydrated** (the whole object each) — one round trip for full table views. This is a full enumeration with no bound, and each item is the whole object rather than a bare sid, so over a large collection use `${wire}_find` + `${wire}_get`, or `${wire}_list`.",
+            [], result(array_of(to(ty).text(), ""), "Array of `$ty` objects.")),
+        "exists" => verb(name, what, "Cheap existence check by SmartID — avoids loading the full `$ty`.", [sid], result(flag, "True if the row exists.")),
+        "find" => find_method(name, wire, def, fields),
+        "search" => search_method(name, wire, ty, [f.name.clone() for f in fields if f.search]),
+        _ => page_doc(name, wire, ty, what == "page_full", filters),
+    }
+    let translated = [f.name.clone() for f in fields if is_translated(s, def, f)]
+    if translated.len() > 0 && (what == "get" || what == "list_full" || what == "page_full") {
+        o.put("x-hero-lang", obj([("header", json("Accept-Language")), ("fields", texts(translated)), ("resultMarker", json("translated_fields"))]).text())
+        o.about.push("\n\n**Language.** Send `Accept-Language: <code>` (e.g. `hi`) to read this `$ty` translated; without it you get the stored source text, exactly as before. Only ${std.text.join(["`$f`" for f in translated], ", ")} are translated — the rest of the object is unaffected. **A field with no translation yet falls back to its source text**, so this read never fails and never blanks a field: `object_translate` queues its work and returns before the translation exists, and a partly-translated corpus is normal. `translated_fields` on the result names the fields the language actually applied to, so a reader can be shown that the rest is the original.")
+    }
+    o
+}
+
+priv fn find_method(name: str, wire: str, def: Def, fields: Vec<Field>) -> Obj {
+    let ty = def.name.clone()
+    let indexed = ["`${f.name}`" for f in fields if f.index]
+    let by = if indexed.len() == 0 {
+        "A scan-backed implementation (a hand-written service) matches every row against the filter. An OSIS service (hero_db + hero_indexer) answers a filter only from `@index` fields, and this type has none: there it refuses any filter with -32602 and answers only the empty one."
+    } else {
+        "Stored by OSIS (hero_db + hero_indexer): a filter on an `@index` field (${std.text.join(indexed, ", ")}) is answered by hero_indexer — a string `eq` matches the whole value, case-sensitive; `prefix` and `contains` ignore case — and a filter on any other field is refused with -32602 naming the field. An index that cannot be reached fails the call; it never answers empty. A `prefix` or `contains` term the index cannot run (long, in letters with several case forms) is refused with -32602, `data: {\"reason\": \"filter_too_complex\"}`."
+    }
+    let sids = obj([("type", json("array")), ("items", typed("string", "").text()), ("maxItems", "10000")]).text()
+    verb(name, "find", "Filter `$ty` rows by field value. Returns an **array of strings, each a matching `$ty` SmartID (sid)** — the same `[string]` sid shape as `${wire}_list` — so pass each through `${wire}_get` to materialise. Every field on `${ty}FindParams` is optional — omitting it matches any value. A key `${ty}FindParams` does not have, a malformed filter (an op the field does not have, a key the op does not take, a wrong-typed value, a fraction for a whole-number field or a negative for an unsigned one, an enum value the field cannot hold), a `prefix` or `contains` term over 256 characters and a `one_of` over 64 values are refused with -32602. $by Refuses with -32602 when more than 10000 rows match — narrow the filter; the search is bounded and there is no paging. The error carries `data: {\"reason\": \"too_many_matches\", \"max\": 10000}`. Exactly 10000 matches still return whole.",
+        [part("params", to("${ty}FindParams").text(), "Typed filter params; the empty object matches every row of this type.", .Some(false))],
+        result(sids, "Array of matching SmartIDs (at most 10000 items)."))
+}
+
+priv fn search_method(name: str, wire: str, ty: str, words: Vec<str>) -> Obj {
+    let o = verb(name, "search", "Search `$ty` rows by words. A row matches when its `@search` text (${std.text.join(["`$w`" for w in words], ", ")}) holds EVERY word of `query`; words are split on anything that is not a letter or a digit and compared without case. Rows come back RANKED, best first (BM25 on the SQLite mode and hero_indexer; the filesystem modes keep write order), hydrated, at most `limit` of them (default 20, at most 200; a larger one is refused with -32602, `data: {\"reason\": \"limit_too_large\", \"max\": 200}`). `total` is how many rows match in all. `filter` narrows by the same `${ty}FindParams` as `${wire}_find`, on `@index` fields only. An empty `query` is refused with -32602.",
+        [part("req", to("${ty}SearchReq").text(), "The words, an optional filter and the number of rows to return.", .Some(true))],
+        result(to("${ty}SearchResult").text(), "The matching rows, best first, and how many match in all."))
+    o.put("x-search-fields", texts(words))
+    o
+}
+
+priv fn page_doc(name: str, wire: str, ty: str, full: bool, filters: bool) -> Obj {
+    let most = if full { "200" } else { "1000" }
+    let walk = " `limit` omitted means this verb's ceiling of $most; a larger one is REFUSED with -32602 and `data: {\"reason\": \"limit_too_large\", \"max\": $most}` rather than truncated, because a caller cannot tell a clipped page from a short one. Walk with `next_offset` until it is absent — never stop on a short page, which is legal at any offset: a sid the store no longer holds, or a row the service hides from you, is dropped AFTER the window is cut. `total` counts the rows matched before the window and may be withheld by a service that hides rows. Order is `sid_asc` — mint order — unless `order` says otherwise."
+    if filters { walk.push(" With `filter` it is `${wire}_find` windowed: the same `${ty}FindParams`, matched BEFORE the window is cut, and the same -32602 refusal past 10000 matched rows (`data: {\"reason\": \"too_many_matches\", \"max\": 10000}`). Without it, the whole collection.") }
+    let req = part("req", to("${ty}PageReq").text(), "The window, the order and (on a filterable type) the filter. Omit it for the first page at the ceiling, in mint order.", .Some(false))
+    if full {
+        verb(name, "page_full", "One WINDOW of `$ty` rows, hydrated — the bounded read `${wire}_list_full` is not, and the filtered, hydrated read in one call.$walk Only the window is read from the store; the rows outside it are never loaded.",
+            [req], result(to("${ty}PageResult").text(), "The window of rows, the matched count where the service discloses it, and the offset of the next window."))
+    } else {
+        verb(name, "page", "One WINDOW of `$ty` SmartIDs — the bounded read `${wire}_list` and `${wire}_find` are not.$walk Hydrate with `${wire}_get`, or call `${wire}_page_full` and skip the second round trip.",
+            [req], result(to("SidPage").text(), "The window of sids, the matched count where the service discloses it, and the offset of the next window."))
+    }
+}
+
+/// `export`, `seed`, `apply` and `plan`: all rows of a domain as a folder.
+priv fn folder_method(name: str) -> Obj {
+    let (about, use, gives): (str, str, str) = match name {
+        "export" => ("Write every record of this domain's rootobjects to `<dir>/<Type>/<sid>.otoml` (OTOML, sid = file stem) — the exact corpus shape `seed` reads back. OSIS-backed services enumerate the whole store; a hand-written backend's generic fallback walks its own `_list`/`_get` methods and is bounded by their caps.",
+            "write the corpus into", "Number of records written."),
+        "seed" => ("Load a corpus directory (`<dir>/<Type>/<sid>.otoml`) into this domain through the same write path as `<type>_set`. Idempotent — sids come from the corpus and writes upsert, so re-seeding converges. A malformed record is logged and skipped rather than aborting the run.",
+            "read the corpus from", "Number of records written."),
+        "apply" => ("Converge this domain on the corpus at `<dir>/<Type>/<sid>.otoml`. Unlike `seed`, which writes every record every time, this diffs the source against what the previous apply recorded and touches only the difference: an unchanged record is not written, not re-indexed and not re-registered for translation. A record a previous apply wrote that the source no longer carries is REMOVED. A row nothing ever applied — one a person created through the app — is left alone, unless `<dir>/MANIFEST.toml` declares `kind = \"snapshot\"`, which means the source is the whole world for the types it carries and restoring it removes what it does not contain. Directories with no manifest are read as a partial corpus, which is the conservative reading.",
+            "converge this domain on", "Number of records changed — created plus updated plus removed. Zero means the box already matched the source."),
+        _ => ("What `apply` WOULD do with the corpus at `<dir>`, without writing anything. Same diff, same rules, no side effects. Worth running before any apply whose source might remove something: the first time a removal takes out a record nobody expected, the record is gone.",
+            "plan an apply against", "Number of records that WOULD change. Nothing is written."),
+    }
+    let dir = part("dir", typed("string", "").text(), "Absolute directory on the server's own filesystem to $use. Records live at `<dir>/<Type>/<sid>.otoml`.", .Some(true))
+    verb(name, name, about, [dir], result(typed("integer", "").text(), gives))
+}
+
+// The methods that are written in the schema.
+
+priv fn own_method(s: Schema, m: Method) -> Obj {
+    let params = [part(p.name, schema_of(s, p.ty).text(), said(p.doc), .Some(!p.optional)) for p in m.params]
+    let gives = if m.result is .Some(ty) { result(schema_of(s, ty).text(), "Method result") } else { result(typed("null", "").text(), "No return value") }
+    let o = obj([("name", json(m.name)), ("summary", json(m.name)), ("params", list(params)), ("result", gives)])
+    o.about = said(m.doc)
+    if m.errors.len() > 0 {
+        let errors: Vec<str> = []
+        for i in 0..m.errors.len() {
+            let message = if s.nodes[m.errors[i]] is Ty.Named { name } { name.clone() } else { "Error variant $i" }
+            let data = obj([("type", json("object")), ("properties", obj([("error", schema_of(s, m.errors[i]).text())]).text())])
+            errors.push(obj([("code", "${-32000 - i.to_i64()}"), ("message", json(message)), ("data", data.text())]).text())
+        }
+        o.put("errors", list(errors))
+    }
+    if m.stream is .Some(x) {
+        let sse = obj([("endpoint", json(if x.endpoint.len() > 0 { x.endpoint } else { "/events" })), ("emits", texts(x.emits)), ("terminal", json(x.done))])
+        if x.filter.len() > 0 { sse.put("filter", json(x.filter)) }
+        o.put("x-sse", sse.text())
+    }
+    if m.auth == "public" || m.auth == "trusted" { o.put("x-auth", obj([("mode", json(m.auth))]).text()) } else if m.auth.len() > 0 {
+        let rules = m.auth.split(", ")
+        for a in ["groups.admin", "admin"] { if !rules.contains(a) { rules.push(a.clone()) } }
+        o.put("x-auth", obj([("mode", json("claims")), ("rules", texts(rules))]).text())
+    }
+    if m.readonly { o.put("x-readonly", "true") }
+    if m.deletes is .Some(x) {
+        o.put("x-deletes", obj([("type", json(x.what)), ("param", if m.params.len() > 0 { json(m.params[0].name) } else { "null" }), ("mode", json(x.mode))]).text())
+    }
+    o
+}
+
+// The whole document.
+
+/// The Hero scalars this domain uses: each has a schema of its own.
+priv fn scalars(s: Schema, ty: u64, mut out: Vec<str>) {
+    match s.nodes[ty] {
+        Ty.Prim { name } => if (name == "otime" || name == "ocur" || name == "olocation" || name == "oaddress") && !out.contains(name) { out.push(name.clone()) },
+        Ty.Object { fields } => for f in fields { scalars(s, f.ty, mut out) },
+        Ty.List { of } => scalars(s, of, mut out),
+        Ty.Dict { of } => scalars(s, of, mut out),
+        Ty.Tuple { of } => for x in of { scalars(s, x, mut out) },
+        Ty.Union { of } => for x in of { scalars(s, x, mut out) },
+        _ => (),
+    }
+}
+
+/// One method of the document, by its name: the intents are added to it.
+pub struct Doc { pub name: str, pub said: Obj, pub summary: str }
+
+pub fn docs_of(s: Schema, d: Domain) -> Vec<Doc> {
+    let out: Vec<Doc> = []
+    let stored = [def.clone() for def in d.defs if def.root && def.origin.len() == 0]
+    stored.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    for def in stored {
+        for what in ["get", "set", "delete", "list", "list_full", "exists", "find", "page", "page_full", "search"] {
+            let name = "${snake(def.name)}_$what"
+            let there = false
+            for m in d.methods { if m.made && m.name == name { there = true } }
+            if there { out.push(Doc { name, said: stored_method(s, d, def, what), summary: what.clone() }) }
+        }
+    }
+    let blocks: Vec<str> = []
+    for m in d.methods { if !m.made && !blocks.contains(m.of) { blocks.push(m.of.clone()) } }
+    blocks.sort_by() { a, b => std.text.cmp(a, b) }
+    for of in blocks { for m in d.methods { if !m.made && m.of == of { out.push(Doc { name: m.name.clone(), said: own_method(s, m), summary: m.name.clone() }) } } }
+    for verb in ["export", "seed", "apply", "plan"] {
+        for m in d.methods { if m.made && m.name == verb { out.push(Doc { name: m.name.clone(), said: folder_method(verb), summary: verb.clone() }) } }
+    }
+    out
+}
+
+pub fn info_of(d: Domain) -> Obj {
+    let none = d.title.len() == 0
+    let o = obj([("title", json(if none { "OSchema API" } else { d.title })), ("version", json(if d.version.len() > 0 { d.version } else { "1.0.0" }))])
+    o.about = if none { "API generated from OSchema definition" } else if d.about.len() > 0 { d.about.clone() } else { "RPC API" }
+    o
+}
+
+priv fn components(s: Schema, d: Domain) -> str {
+    let all = obj([])
+    let used: Vec<str> = []
+    let stored = false
+    for def in d.defs {
+        if def.made { continue }
+        let o = if def.root { stored_schema(s, def) } else { schema_of(s, def.ty) }
+        scalars(s, def.ty, mut used)
+        if def.typed { o.about = "Typed enum: ${def.name}" }
+        let about = said(def.doc)
+        if about.len() > 0 { o.about = about }
+        o.put("title", json(def.name))
+        if def.origin.len() > 0 { o.put("x-hero-domain", json(def.origin)) }
+        all.put(def.name, o.text())
+        if !def.root || def.origin.len() > 0 { continue }
+        stored = true
+        let words = [f.name.clone() for f in written(s, def) if f.search]
+        let filters = d.find("${def.name}FindParams") is .Some(_)
+        if filters { all.put("${def.name}FindParams", find_params(s, d, def)) }
+        all.put("${def.name}PageReq", page_req(def.name, filters))
+        all.put("${def.name}PageResult", page("${def.name}PageResult", "One window of `${def.name}` rows, with what a caller needs to walk the rest.", "items",
+            array_of(to(def.name).text(), "The window, hydrated, in the requested order. May be shorter than `limit` without being the last window — read `next_offset`.")))
+        if words.len() > 0 {
+            all.put("${def.name}SearchReq", search_req(def.name, words, filters))
+            all.put("${def.name}SearchResult", search_result(def.name))
+        }
+    }
+    if stored {
+        all.put("SidPage", page("SidPage", "One window of SmartIDs, with what a caller needs to walk the rest.", "sids",
+            array_of(typed("string", "").text(), "The window, in the requested order. May be shorter than `limit` without being the last window: a sid the store no longer holds, or a row the service hides from the caller, is dropped after the window is cut. Read `next_offset`, never infer the end from a short window.")))
+        let order = typed("string", ORDER)
+        order.put("title", json("PageOrder"))
+        order.put("enum", r#"["sid_asc","sid_desc"]"#)
+        all.put("PageOrder", order.text())
+    }
+    for m in d.methods {
+        for p in m.params { scalars(s, p.ty, mut used) }
+        for e in m.errors { scalars(s, e, mut used) }
+        if m.result is .Some(ty) { scalars(s, ty, mut used) }
+    }
+    for name in used { if d.find(name) is .None { all.put(name, plain_type(name).text()) } }
+    all.text()
+}
+
+/// The document of one domain. `intent` is what `intent.otoml` says of it.
+pub fn openrpc(s: Schema, d: Domain, intent: Option<Intent>) -> str {
+    let info = info_of(d)
+    let docs = docs_of(s, d)
+    if intent is .Some(x) { add_intent(mut info, mut docs, x) }
+    let o = obj([
+        ("openrpc", json("1.3.2")), ("info", info.text()), ("methods", list([m.said.text() for m in docs])),
+        ("components", obj([("schemas", components(s, d))]).text()),
+    ])
+    if d.enforced { o.put("x-auth-enforced", "true") }
+    o.text()
+}

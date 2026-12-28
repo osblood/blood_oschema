@@ -122,7 +122,8 @@ priv fn Parser.definition(mut p: Parser, mut s: Schema, mut d: Domain) fails { W
     if d.find(name) is .Some(_) || is_prim(name) { fail twice }
     let root = has_marker(doc, "rootobject")
     let translatable = has_marker(doc, "translatable")
-    if p.is(":") {
+    let typed = p.is(":")
+    if typed {
         // `Level: str = "a" | "b"`
         p.step()
         p.comments()
@@ -135,7 +136,7 @@ priv fn Parser.definition(mut p: Parser, mut s: Schema, mut d: Domain) fails { W
     let ty = p.type_expr(mut s, mut d)?
     let is_object = s.nodes[ty] is Ty.Object { .. }
     p.behind_comment(mut doc)
-    d.defs.push(Def { name, ty, doc, root: root && is_object, translatable, file: p.file.clone(), line })
+    d.defs.push(Def { name, ty, doc, root: root && is_object, translatable, typed, file: p.file.clone(), line })
 }
 
 priv fn Parser.type_expr(mut p: Parser, mut s: Schema, mut d: Domain) -> u64 fails { Wrong } {
@@ -345,7 +346,8 @@ priv fn Parser.service(mut p: Parser, mut s: Schema, mut d: Domain) fails { Wron
     let _ = p.take_above()
     p.step()
     p.comments()
-    let _ = p.name()?
+    let of = p.name()?
+    let (version, about) = ("", "")
     p.comments()
     p.want("{")?
     while true {
@@ -366,7 +368,7 @@ priv fn Parser.service(mut p: Parser, mut s: Schema, mut d: Domain) fails { Wron
                     d.enforced = true
                 } else {
                     let said = p.text()?
-                    if word == "version" { d.version = said } else { d.about = said }
+                    if word == "version" { version = said } else { about = said }
                 }
                 let none: Vec<str> = []
                 p.behind_comment(mut none)
@@ -375,10 +377,12 @@ priv fn Parser.service(mut p: Parser, mut s: Schema, mut d: Domain) fails { Wron
             p.at = back
         }
         let m = p.method(mut s, mut d)?
+        m.of = of.clone()
         for x in d.methods { if x.name == m.name { fail Wrong { file: p.file.clone(), line: m.line, column: 1, what: "there are two methods `${m.name}`" } } }
         d.methods.push(m)
     }
     p.want("}")?
+    if d.title.len() == 0 || std.text.cmp(of, d.title) == .Less { d.title = of; d.version = version; d.about = about }
     let none: Vec<str> = []
     p.behind_comment(mut none)
 }
@@ -391,7 +395,7 @@ priv fn Parser.method(mut p: Parser, mut s: Schema, mut d: Domain) -> Method fai
     p.want("(")?
     p.comments()
     while !p.is(")") {
-        let _ = p.take_above()
+        let said = p.take_above()
         let name = p.name()?
         p.comments()
         let optional = p.is("?")
@@ -400,7 +404,7 @@ priv fn Parser.method(mut p: Parser, mut s: Schema, mut d: Domain) -> Method fai
         p.want(":")?
         p.comments()
         let ty = p.type_expr(mut s, mut d)?
-        m.params.push(Param { name, ty, optional })
+        m.params.push(Param { name, ty, optional, doc: said })
         p.comments()
         if p.is(",") { p.step(); p.comments() } else if !p.is(")") { fail p.wrong("`,` or `)`") }
     }
@@ -436,7 +440,12 @@ priv fn Parser.method(mut p: Parser, mut s: Schema, mut d: Domain) -> Method fai
                 if m.readonly { fail Wrong { what: "a second `@readonly`", ..at } }
                 m.readonly = true
             },
-            "deletes" => p.arguments()?,
+            "deletes" => {
+                if m.deletes is .Some(_) || m.readonly { fail Wrong { what: "one `@deletes`, on a method that is not `@readonly`", ..at } }
+                let words = p.arguments()?
+                if words.len() != 2 || (words[1] != "trash" && words[1] != "forever") { fail Wrong { what: "`@deletes` has a type, and then `trash` or `forever`", ..at } }
+                m.deletes = .Some(Deletes { what: words[0].clone(), mode: words[1].clone() })
+            },
             "auth" => {
                 if m.auth.len() > 0 { fail Wrong { what: "a second `@auth`", ..at } }
                 m.auth = p.rule()?

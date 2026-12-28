@@ -44,3 +44,13 @@ Then the program has `--start`, `--stop`, `--status`, `--logs` and the others, a
 ## 5. Keep little memory
 
 Copy `memory.blood`, and call `keep_little()` before the first task starts. Without it every thread keeps what a large call has used.
+
+## 4. Carry the schemas and the screens
+
+A Hero service has its own `services/<name>/` inside the program: schemas, happs and flows. hero_router needs it to call the service.
+
+```
+let about = about(provide { Inside } { carried() })
+```
+
+`carried()` is in `gen/carried.blood`, made by `oschema meta`. The server gets it in `rpcbin.Server { .., carried }`, and the command line in `About { .., carried }`. `package.blood` names the C file that holds the bytes. See what is in it with `blood_planner --meta`.

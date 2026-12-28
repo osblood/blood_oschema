@@ -55,6 +55,8 @@ PlannerShell page="admin" proj=proj projects=pj_rows.map(p, {sid=string(p.?sid.o
     LoadError of=health_q title="Could not reach hero_planner" method="hero_planner.system.system_health" retry=true
         on retry: reload health_q
 
+    if projects_q.?value.hasValue() && size(pj_rows) == 0
+        Text "No projects in this vault yet." tone=mut size=14
     Grid columns=2 gap=4
         Card title="Who You Are"
             Column gap=3
@@ -62,7 +64,7 @@ PlannerShell page="admin" proj=proj projects=pj_rows.map(p, {sid=string(p.?sid.o
                 Row gap=2 align=center
                     Badge (is_admin ? "Admin" : "Not an admin") tone=(is_admin ? "success" : "neutral")
                     if !is_admin
-                        Text "Only an admin can load demo data or reset the vault." size=12 tone=mut
+                        Text "Only an admin can load demo data or reset the vault." size=14 tone=mut
 
         Card title="Service & Connections"
             Column gap=3
@@ -73,7 +75,7 @@ PlannerShell page="admin" proj=proj projects=pj_rows.map(p, {sid=string(p.?sid.o
 
         Card title="Demo Dataset"
             Column gap=3
-                Text "Maker Shop is a worked example with every screen filled in: purpose, SWOT, milestones, requirements, deliverables, boards, people, money, and a focus session." size=13 tone=mut
+                Text "Maker Shop is a worked example with every screen filled in: purpose, SWOT, milestones, requirements, deliverables, boards, people, money, and a focus session." size=14 tone=mut
                 if size(demos) > 0
                     Row gap=2 wrap=true align=center
                         Text "Loaded:" size=12 tone=mut
@@ -86,7 +88,7 @@ PlannerShell page="admin" proj=proj projects=pj_rows.map(p, {sid=string(p.?sid.o
 
         Card title="This Vault"
             Column gap=3
-                Text ((projects_q.?value.hasValue() ? string(size(pj_rows)) + " project(s) in this vault. " : "") + "Resetting removes every project in this vault; other vaults are not touched.") size=13 tone=mut
+                Text ((projects_q.?value.hasValue() ? string(size(pj_rows)) + " project(s) in this vault. " : "") + "Resetting removes every project in this vault; other vaults are not touched.") size=14 tone=mut
                 Row gap=2
                     Button "Delete all data" tone=danger size=sm disabled=(!is_admin || size(pj_rows) == 0 || reset_vault.running)
                         on click: reset_vault()

@@ -24,6 +24,10 @@ It needs Blood 0.0.25 and `blood_lib` beside this repo. `make setup` installs wh
 
 `gen/` is not in git. `make gen` writes it, after it has built the generator.
 
+All of `services/hero_planner` is also in the program: schemas, happs and intents, in the same form as in Rust.
+`blood_planner --meta` shows the files, and hero_router asks the service itself what it can do. `oschema docs`
+writes the OpenRPC documents and `oschema meta` packs; the rest is in `rpcbin/meta.blood` of `blood_lib`.
+
 ## The books
 
 | | |

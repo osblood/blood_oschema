@@ -2,8 +2,8 @@
 Package {
     name: "planner"
     entry: "planner.main"
-    // One C function: see memory.blood.
-    ffi: Ffi { symbols: ["mallopt"] }
+    // `mallopt`: see memory.blood. `hero_carried_*`: services/hero_planner in the program, from `oschema meta`.
+    ffi: Ffi { symbols: ["mallopt", "hero_carried_*"], common: Link { c_sources: ["gen/carried.c"], include_dirs: ["gen"] } }
     deps: [
         Dep { name: "rpcbin" },
         Dep { name: "command_line" },

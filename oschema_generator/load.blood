@@ -49,7 +49,7 @@ pub fn load(dir: str, service: str, only: Vec<str>) -> Schema needs { std.sys.Fs
 }
 
 priv fn read_domain(mut s: Schema, dir: str, name: str, files: Vec<str>) -> Domain needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
-    let d = Domain { name: name.clone() }
+    let d = Domain { name: name.clone(), dir: dir.clone() }
     for f in files { parse(mut s, mut d, "$dir/$f", std.sys.Fs.read_text("$dir/$f")?)? }
     d
 }
@@ -135,6 +135,11 @@ priv fn check(s: Schema, d: Domain) fails { Wrong } {
         if m.params.len() > 1 { fail m.wrong("a method takes one value: put more in one object") }
         for p in m.params { if not_an_input(s, p.ty) is .Some(what) { fail m.wrong(what) } }
         for p in m.params { if trouble(s, d, p.ty) is .Some(what) { fail m.wrong(what) } }
+        if m.deletes is .Some(x) {
+            let by_sid = m.params.len() == 1 && s.nodes[m.params[0].ty] is Ty.Prim { name } && (name == "str" || name == "sid")
+            if !by_sid { fail m.wrong("with `@deletes` it takes the sid of the row, and nothing else") }
+            if d.find(x.what) is .None { fail m.wrong("`@deletes`: there is no type `${x.what}`") }
+        }
         for e in m.errors { if trouble(s, d, e) is .Some(what) { fail m.wrong(what) } }
         if m.result is .Some(ty) && trouble(s, d, ty) is .Some(what) { fail m.wrong(what) }
         if d.enforced && m.auth.len() == 0 { fail m.wrong("this service has `auth: enforced`: say who may call it with `@auth(..)`") }

@@ -197,7 +197,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                             on click: open_new(kind="strength")
                     Column gap=2
                         if size(shown_s) == 0
-                            Text (filter_mode == "all" ? "What does the team do well? Add a strength." : "Hidden by risk filter.") size=13 tone=mut
+                            Text (filter_mode == "all" ? "What does the team do well? Add a strength." : "Hidden by risk filter.") size=14 tone=mut
                         for item in shown_s key string(item.?sid.orValue("0000")) max 200
                             Box surface="raised" padding=3 radius=8
                                 Row gap=2 align=center
@@ -205,7 +205,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                                     Column gap=0.5 grow=1
                                         Text item.title weight=medium
                                         if item.response_note != ""
-                                            Text item.response_note size=12 tone=mut
+                                            Text item.response_note size=14 tone=mut
                                     Badge string(item.state) tone=(string(item.state) == "closed" ? "success" : "neutral")
                                     Button "Edit" size=sm
                                         on click: open_edit(sid=string(item.?sid.orValue("0000")))
@@ -216,7 +216,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                             on click: open_new(kind="weakness")
                     Column gap=2
                         if size(shown_w) == 0
-                            Text (filter_mode == "open" ? "Every weakness is addressed or accepted." : "What holds the project back? Add a weakness.") size=13 tone=mut
+                            Text (filter_mode == "open" ? "Every weakness is addressed or accepted." : "What holds the project back? Add a weakness.") size=14 tone=mut
                         for item in shown_w key string(item.?sid.orValue("0000")) max 200
                             Box surface="raised" padding=3 radius=8
                                 Row gap=2 align=center
@@ -226,7 +226,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                                         if !is_addressed(string(item.?sid.orValue("0000")), string(item.response), addr_sids)
                                             Text "Not addressed" size=12 tone=danger
                                         elif item.response_note != ""
-                                            Text item.response_note size=12 tone=mut
+                                            Text item.response_note size=14 tone=mut
                                     if item.impact * item.likelihood > 0
                                         Pill ("risk " + string(item.impact * item.likelihood)) tone=(item.impact * item.likelihood >= 12 ? "danger" : "warning")
                                     Button "Edit" size=sm
@@ -238,7 +238,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                             on click: open_new(kind="opportunity")
                     Column gap=2
                         if size(shown_o) == 0
-                            Text (filter_mode == "all" ? "What outside the team could help? Add an opportunity." : "Hidden by risk filter.") size=13 tone=mut
+                            Text (filter_mode == "all" ? "What outside the team could help? Add an opportunity." : "Hidden by risk filter.") size=14 tone=mut
                         for item in shown_o key string(item.?sid.orValue("0000")) max 200
                             Box surface="raised" padding=3 radius=8
                                 Row gap=2 align=center
@@ -246,7 +246,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                                     Column gap=0.5 grow=1
                                         Text item.title weight=medium
                                         if item.response_note != ""
-                                            Text item.response_note size=12 tone=mut
+                                            Text item.response_note size=14 tone=mut
                                     Badge string(item.state) tone=(string(item.state) == "closed" ? "success" : "neutral")
                                     Button "Edit" size=sm
                                         on click: open_edit(sid=string(item.?sid.orValue("0000")))
@@ -257,7 +257,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                             on click: open_new(kind="threat")
                     Column gap=2
                         if size(shown_t) == 0
-                            Text (filter_mode == "open" ? "Every threat is addressed or accepted." : "What outside the team could hurt? Add a threat.") size=13 tone=mut
+                            Text (filter_mode == "open" ? "Every threat is addressed or accepted." : "What outside the team could hurt? Add a threat.") size=14 tone=mut
                         for item in shown_t key string(item.?sid.orValue("0000")) max 200
                             Box surface="raised" padding=3 radius=8
                                 Row gap=2 align=center
@@ -267,7 +267,7 @@ PlannerShell page="swot" proj=active_proj projects=pj_rows.map(p, {sid=string(p.
                                         if !is_addressed(string(item.?sid.orValue("0000")), string(item.response), addr_sids)
                                             Text "Not addressed" size=12 tone=danger
                                         elif item.response_note != ""
-                                            Text item.response_note size=12 tone=mut
+                                            Text item.response_note size=14 tone=mut
                                     if item.impact * item.likelihood > 0
                                         Pill ("risk " + string(item.impact * item.likelihood)) tone=(item.impact * item.likelihood >= 12 ? "danger" : "warning")
                                     Button "Edit" size=sm

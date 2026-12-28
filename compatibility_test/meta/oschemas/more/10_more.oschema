@@ -1,0 +1,48 @@
+# more: what the cases do not have; only for `meta_test docs`
+
+# ── levels ─────────────
+Level: str = "low" | "high"   # how much
+Bare: str = "a" | "b"
+Port = 80 | 443
+Either = Level | u32
+Alias = [str]
+One = "only"
+# A whole-number list in a stored row: the Rust macros do not compile it.
+Door = { port: Port open?: bool = true }
+
+# Shop [rootobject]
+# Where it is sold. # [index] [ref]
+Shop = {
+  name:      str @nonblank @unique(fold) @index @search
+  parts:     [str] @ref(Part, restrict) @min_items(1)
+  main_part?: str @ref(Part)
+  code:      str @min_length(3)     # own code, "quoted [index] text"
+  owner_id:  str
+  maybe_id:  str                    # "" = nobody
+  either:    Either
+  pairs:     [(str, u32)]
+  by_name:   {str: [f32]}
+  motto:     str @translatable @search
+  slogans:   [str] @translatable
+}
+
+# [rootobject]
+Part = { inner: { x: f64 } }
+
+service SecondService {
+  # A line above.
+  zoo_close(shop_sid: str) -> bool @deletes(Shop, forever)   # shuts it
+}
+
+service AnotherService {
+  description: "The first by name."
+  auth_some(
+    # who asks
+    name?: str
+  ) @auth("shop.read", "admin")
+  # ═══════
+  apply(dir: str) -> i64   # its own
+  gone(part_sid: str) -> (str, Alias) error: Part | One @deletes(Part, trash)
+  ticks() @sse
+  follow(level: Level) -> [Level] @sse(filter = "level", emits = ["a.b"], endpoint = "/more")
+}

@@ -1,0 +1,12 @@
+# Rust reads what a Blood program has in it, and makes the same documents from the same schemas.
+[package]
+name = "meta_test"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+herolib_oschema = { git = "https://forge.ourworld.tf/lhumina_code/hero_lib_osis.git", branch = "development" }
+herolib_rpc = { git = "https://forge.ourworld.tf/lhumina_code/hero_lib.git", branch = "development", default-features = false, features = ["meta"] }
+serde_json = "1"

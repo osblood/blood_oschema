@@ -7,8 +7,7 @@ component PlannerShell(page: string, proj: string = "", projects: [{sid: string,
                 Section "Projects"
                 # `loaded`: the projects were read. Until then nothing is called empty.
                 if size(projects) == 0 && loaded
-                    NavItem "No projects yet" icon="grid"
-                        on click: go main(scope="plan", p_open=true)
+                    El "No projects yet" class="mut" style="padding:4px 10px;font-size:12px"
                 else
                     for p in projects key p.sid max 500
                         NavItem p.name icon="grid" on=(p.sid == proj)

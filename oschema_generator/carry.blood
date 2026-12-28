@@ -1,0 +1,115 @@
+/// `oschema meta`: puts `services/<name>/` in the program, with the OpenRPC document of each domain. It is what
+/// the macro `service_meta!` does in Rust.
+///
+/// Blood cannot read a file while it compiles, and C can: so this writes the bytes beside a little C file,
+/// and a `carried.blood` that gives them to the program. The package of the service names that C file.
+namespace oschema
+
+/// All methods of a service: a JSON object of each domain to its document.
+pub fn all_docs(s: Schema, root: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let intents = load_intents(s, root)?
+    let out = obj([])
+    for i in 0..s.domains.len() { out.put(s.domains[i].name, openrpc(s, s.domains[i], intents[i])) }
+    out.text()
+}
+
+/// The hash is in it, so that the C compiler sees when the bytes are others.
+priv fn c_file(hash: str) -> str {
+    """
+/* Written by `oschema meta`. Do not edit. It has $hash. */
+#include <stdint.h>
+
+#ifdef __APPLE__
+#define SYM(x) "_" x
+#define LOCAL(x) "L" x
+#define BEGIN ".section __TEXT,__const\\n"
+#define END "\\n.text\\n"
+#else
+#define SYM(x) x
+#define LOCAL(x) ".L" x
+#define BEGIN ".pushsection .rodata\\n"
+#define END "\\n.popsection\\n"
+#endif
+/* The length is worked out here: the linker of a Mac may move what has a name. */
+#define CARRY(name, file) \\
+    __asm__(BEGIN ".balign 16\\n" SYM(name) ":\\n.incbin \\"" file "\\"\\n" LOCAL(name "_end") ":\\n" \\
+            ".balign 8\\n" SYM(name "_len") ":\\n.quad " LOCAL(name "_end") " - " SYM(name) "\\n" END)
+CARRY("hero_carried_files", "carried_files.bin");
+CARRY("hero_carried_api", "carried_api.bin");
+extern const uint8_t hero_carried_files[] __attribute__((visibility("hidden")));
+extern const uint64_t hero_carried_files_len __attribute__((visibility("hidden")));
+extern const uint8_t hero_carried_api[] __attribute__((visibility("hidden")));
+extern const uint64_t hero_carried_api_len __attribute__((visibility("hidden")));
+
+uint64_t hero_carried_size(uint32_t api) { return api ? hero_carried_api_len : hero_carried_files_len; }
+
+/* `len` is the size from above. */
+void hero_carried_copy(uint32_t api, uint8_t *out, uint64_t len) {
+    __builtin_memcpy(out, api ? hero_carried_api : hero_carried_files, len);
+}
+"""
+}
+
+priv fn blood_file(pkg: str) -> str {
+    """
+/// Written by `oschema meta`: what `services/<name>/` has, inside this program. Do not edit.
+///
+/// The package needs: ffi: Ffi { symbols: ["hero_carried_*"], common: Link { c_sources: ["gen/carried.c"], include_dirs: ["gen"] } }
+namespace $pkg
+
+/// The C side. `main` provides it: `provide { $pkg.Inside } { $pkg.carried() }`.
+pub shareable extern service Inside {
+    fn size(api: u32) -> u64 = "hero_carried_size"
+    fn copy(api: u32, mut out: [u8]) = "hero_carried_copy"
+}
+
+priv fn inside(api: u32) -> std.Vec<u8> needs { Inside } {
+    let out: std.Vec<u8> = std.Vec.filled(Inside.size(api), 0u8)
+    Inside.copy(api, mut out)
+    out
+}
+
+pub fn carried() -> rpcbin.Carried needs { Inside } { rpcbin.carried_of(inside(0), inside(1)) }
+"""
+}
+
+priv fn put_bytes(path: str, data: Vec<u8>) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? && std.sys.Fs.read(path)? == data { return false }
+    std.sys.Fs.write(path, data.clone())?
+    true
+}
+
+/// The bytes of a commit in hex; nothing when it is no commit.
+priv fn commit_of(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    if hex.len() % 2 != 0 || hex.len() > 64 { return out }
+    for i in 0..hex.len() / 2 {
+        let one: u8 = 0
+        for k in 0u64..2 {
+            let c = hex.byte(2 * i + k)
+            let v = if digit(c) { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else { return [] }
+            one = one * 16 + v
+        }
+        out.push(one)
+    }
+    out
+}
+
+/// `home` is `services/<name>`. Writes the four files in `<dir>/gen`.
+priv fn carry(s: Schema, home: str, dir: str, pkg: str, commit: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rpcbin.BadMeta } {
+    let files = rpcbin.read_meta(home)?
+    let hash = rpcbin.meta_hash(files)
+    let inside = rpcbin.embed_meta(commit_of(commit), hash, rpcbin.pack_meta(files)?)
+    let docs = all_docs(s, "$home/oschemas")?
+    let api = std.compress.zstd.compress(std.bytes.of_str(docs))
+    std.sys.Fs.make_dir_all("$dir/gen")?
+    let changed = put_bytes("$dir/gen/carried_files.bin", inside)?
+    if put_bytes("$dir/gen/carried_api.bin", api)? { changed = true }
+    let both = inside.clone()
+    for b in api { both.push(b) }
+    for (name, text) in [("carried.c", c_file(rpcbin.hex(std.hash.blake3(both)))), ("carried.blood", blood_file(pkg))] {
+        let path = "$dir/gen/$name"
+        if put(path, text, read_or_empty(path)?, false)? { changed = true }
+    }
+    if changed { say("${s.service}: ${files.len()} files and ${s.domains.len()} domains go in the program, ${inside.len() + api.len()} bytes packed, hash ${rpcbin.hex(hash)[0..16]}") }
+}

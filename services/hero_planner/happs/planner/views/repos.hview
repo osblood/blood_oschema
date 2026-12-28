@@ -171,18 +171,18 @@ PlannerShell page="repos" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                         Column gap=0.5
                             Text r.repo mono=true weight=medium
                             if r.description != ""
-                                Text r.description size=12 tone=mut
+                                Text r.description size=14 tone=mut
                     Col "Used By" by=size(r.used_by) width="95px" align=right
-                        Text (size(r.used_by) > 0 ? (string(size(r.used_by)) + " item(s)") : "project") size=12 tone=mut
+                        Text (size(r.used_by) > 0 ? (string(size(r.used_by)) + " item(s)") : "project") size=14 tone=mut
                     Col "Issues" by=r.open_issues width="120px"
                         if r.issues_known
-                            Text (string(r.closed_issues) + " / " + string(r.open_issues + r.closed_issues) + " closed") size=12 mono=true
+                            Text (string(r.closed_issues) + " / " + string(r.open_issues + r.closed_issues) + " closed") size=14 mono=true
                         else
                             Text "—" size=12 tone=mut
                     Col "Last Commit" by=r.?last_commit.?message.orValue("")
                         if r.?last_commit.?id.orValue("") != ""
                             Column gap=0.5
-                                Text r.?last_commit.?message.orValue("") size=12
+                                Text r.?last_commit.?message.orValue("") size=14
                                 Text r.?last_commit.?author.orValue("") size=11 tone=mut
                         else
                             Text "—" size=12 tone=mut
@@ -190,7 +190,7 @@ PlannerShell page="repos" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                         Badge (r.reachable ? "reachable" : "not reachable") tone=(r.reachable ? "success" : "warning")
                     Col "" width="165px" align=right
                         Row gap=1 align=center
-                            Button (active_issue_repo == r.repo ? "Selected" : "Issues") size=sm tone=(active_issue_repo == r.repo ? "primary" : "neutral")
+                            Button (active_issue_repo == r.repo ? "Selected" : "Issues") size=sm icon=(active_issue_repo == r.repo ? "check" : "") tone=neutral
                                 on click: set issue_repo = r.repo
                             if r.repo in own_repo_names
                                 Button "Unlink" size=sm tone=danger disabled=unlink_repo.running
@@ -234,7 +234,7 @@ PlannerShell page="repos" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                 elif issues_q.?value.hasValue()
                     Table shown_issues as i key=i.sid density="compact" narrow=0 page_size=20
                         Col "#" by=i.?number.orValue(0) width="60px" align=right
-                            Text ("#" + string(i.?number.orValue(0))) mono=true size=12 tone=mut
+                            Text ("#" + string(i.?number.orValue(0))) mono=true size=14 tone=mut
                         Col "Type" by=string(i.?issue_type.orValue("task")) width="125px"
                             Badge string(i.?issue_type.orValue("task")) tone=(string(i.?issue_type.orValue("task")) == "bug" ? "danger" : string(i.?issue_type.orValue("task")) == "feature" || string(i.?issue_type.orValue("task")) == "story" || string(i.?issue_type.orValue("task")) == "epic" ? "info" : string(i.?issue_type.orValue("task")) == "changerequest" || string(i.?issue_type.orValue("task")) == "question" ? "warning" : "neutral")
                         Col "Priority" by=string(i.?priority.orValue("minor")) width="95px"
@@ -243,7 +243,7 @@ PlannerShell page="repos" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                             Column gap=0.5
                                 Text i.title weight=medium
                                 if i.body != ""
-                                    Text i.body size=12 tone=mut
+                                    Text i.body size=14 tone=mut
                         Col "Status" by=string(i.status) width="110px"
                             Badge string(i.status) tone=(string(i.status) == "closed" ? "success" : string(i.status) == "in_progress" ? "info" : "neutral")
                         empty

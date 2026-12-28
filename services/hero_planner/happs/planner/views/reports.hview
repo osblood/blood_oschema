@@ -78,7 +78,7 @@ PlannerShell page="reports" proj=active_proj projects=pj_rows.map(p, {sid=string
                     set pdf_path = ""
                     set docx_path = ""
                     set ebook_path = ""
-            Text (kind == "weekly" ? "Signals, focus, decisions, next milestone, money" : (kind == "status" ? "Purpose to money, for a board or funder" : "Every item, link, and ledger entry")) size=12 tone=mut
+            Text (kind == "weekly" ? "Signals, focus, decisions, next milestone, money" : (kind == "status" ? "Purpose to money, for a board or funder" : "Every item, link, and ledger entry")) size=14 tone=mut
 
         if out_path != ""
             Card title="Built Artifacts"
@@ -96,7 +96,7 @@ PlannerShell page="reports" proj=active_proj projects=pj_rows.map(p, {sid=string
                         if md_path != ""
                             Button "Download Markdown" size=sm disabled=download_artifact.running
                                 on click: download_artifact(path=md_path)
-                    Text ("Output directory: " + out_path) size=12 tone=mut mono=true
+                    Text ("Output directory: " + out_path) size=14 tone=mut mono=true
 
         LoadError of=md_q title="Could not generate report preview" method="hero_planner.report.report_markdown" retry=true
             on retry: reload md_q

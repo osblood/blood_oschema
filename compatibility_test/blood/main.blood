@@ -5,6 +5,7 @@
 ///     compat fill SERVICE N          writes N rows by 16 writers at once, and looks whether all are there
 ///     compat large SERVICE           writes a row of 4 MB, and reads it back
 ///     compat crash SERVICE           writes until the server is killed, and looks what was lost
+///     compat meta SERVICE            asks for its hash, its methods and its files, and looks whether they belong together
 ///     compat leave SERVICE           makes the demo project and some rows, and leaves them
 ///     compat exports SERVICE         prints everything that the service has
 namespace compat
@@ -39,6 +40,18 @@ priv fn run(service: str, fresh: bool) -> u8 needs { std.sys.Net, std.sys.Env, s
     } { run_steps(fresh) }
     std.sys.Stdio.eprintln("${log.steps} steps, ${log.wrong} wrong, ${(std.sys.Clock.now() - started) / 1000000} ms")
     if log.wrong == 0 { 0 } else { 1 }
+}
+
+/// What hero_router asks of a service that it does not know yet.
+priv fn meta(service: str) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio } fails { rpcbin.Fault, rpcbin.BadMeta } {
+    let path = rpcbin.socket_of(service)
+    let hash = rpcbin.ask_meta(path, rpcbin.META_HASH)?
+    let files = rpcbin.unpack_meta(rpcbin.ask_meta(path, rpcbin.META_FILES)?, hash)?
+    let api = std.text.from_utf8(rpcbin.ask_meta(path, rpcbin.META_API)?) ?? ""
+    let methods = api.split("\"x-crud-kind\":").len() - 1
+    let refused = (try rpcbin.ask_meta(path, 9)) is .Err(_)
+    std.sys.Stdio.eprintln("hash ${rpcbin.hex(hash)[0..16]}, ${files.len()} files, ${api.len()} bytes about its methods, $methods of them made for rows")
+    if refused && files.len() > 0 && methods > 0 { 0 } else { 1 }
 }
 
 /// Where two answers part, with a bit of what is around it.
@@ -94,15 +107,17 @@ pub fn main() -> u8 {
                 match args[0] {
                     "large" => return large(peer_of(args[1])?)?,
                     "crash" => return crash(peer_of(args[1])?)?,
+                    "meta" => return meta(args[1])?,
                     "leave" => return leave(peer_of(args[1])?)?,
                     "exports" => return exports(peer_of(args[1])?)?,
                     _ => (),
                 }
             }
-            std.sys.Stdio.eprintln("compat run SERVICE [fresh] | same FILE FILE | fill SERVICE N | large SERVICE | crash SERVICE | leave SERVICE | exports SERVICE")
+            std.sys.Stdio.eprintln("compat run SERVICE [fresh] | same FILE FILE | fill SERVICE N | large SERVICE | crash SERVICE | meta SERVICE | leave SERVICE | exports SERVICE")
             2
         } catch {
             rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 },
+            rpcbin.BadMeta { what } => { std.sys.Stdio.eprintln(what); 1 },
             std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("$path: $kind"); 1 },
             std.Malformed { .. } => { std.sys.Stdio.eprintln("a file is not UTF-8"); 1 },
         }

@@ -186,19 +186,19 @@ PlannerShell page="settings" proj=active_proj projects=pj_rows.map(p, {sid=strin
                 Column gap=2
                     Text "0 uses the default threshold." size=12 tone=mut
                     SettingRow label="Days ahead for due soon" hint="Default: 14"
-                        NumberInput value<=>th_due_soon min=0 max=365 width="120px"
+                        NumberInput value<=>th_due_soon min=0 max=365 width="120px" label="Days ahead for due soon"
                     SettingRow label="Person load warning (%)" hint="Default: 100"
-                        NumberInput value<=>th_load_warn min=0 max=500 width="120px"
+                        NumberInput value<=>th_load_warn min=0 max=500 width="120px" label="Person load warning (%)"
                     SettingRow label="Open items in 30d / person" hint="Default: 8"
-                        NumberInput value<=>th_items_per_person min=0 max=100 width="120px"
+                        NumberInput value<=>th_items_per_person min=0 max=100 width="120px" label="Open items in 30d / person"
                     SettingRow label="At-risk margin (days)" hint="Default: 2"
-                        NumberInput value<=>th_risk_margin min=0 max=90 width="120px"
+                        NumberInput value<=>th_risk_margin min=0 max=90 width="120px" label="At-risk margin (days)"
                     SettingRow label="Budget warning (%)" hint="Default: 90"
-                        NumberInput value<=>th_budget_warn min=0 max=200 width="120px"
+                        NumberInput value<=>th_budget_warn min=0 max=200 width="120px" label="Budget warning (%)"
                     SettingRow label="Forecast window (weeks)" hint="Default: 4"
-                        NumberInput value<=>th_pace_weeks min=0 max=52 width="120px"
+                        NumberInput value<=>th_pace_weeks min=0 max=52 width="120px" label="Forecast window (weeks)"
                     SettingRow label="Reminders (days before due)" hint="Default: 3"
-                        NumberInput value<=>th_reminder_days min=0 max=60 width="120px"
+                        NumberInput value<=>th_reminder_days min=0 max=60 width="120px" label="Reminders (days before due)"
 
         Card title="Export, Import, Clone & Delete"
             Column gap=3

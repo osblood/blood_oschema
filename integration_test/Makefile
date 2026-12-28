@@ -51,6 +51,7 @@ run: ## start, every step, many writers, a killed server, a checked file, stop
 	$(BIN)/compat run $(SERVICE) > ../target/integration.txt || { grep WRONG ../target/integration.txt; exit 1; }
 	took "steps"
 	$(BIN)/compat large $(SERVICE); took "a large call"
+	$(BIN)/compat meta $(SERVICE); took "its metadata"
 	echo "3. $(ROWS) rows by many writers"
 	$(BIN)/compat fill $(SERVICE) $(ROWS); took "rows"
 	echo "4. the server is killed while it writes, and hero_proc starts it again"

@@ -32,4 +32,4 @@ We tried it with the domain `logs` of hero_proc. The result is a server that Her
 
 ## Only binary RPC
 
-These services have one socket, `rpc_bin.sock`, and nothing else: no HTTP, no JSON-RPC, no OpenRPC. hero_router translates for browsers and for other Heroes. So a service knows nothing of Mycelium, of TLS or of the web, and that is why the library can be this small.
+These services have one socket, `rpc_bin.sock`, and nothing else: no HTTP and no JSON-RPC. The service does carry the OpenRPC document of its methods, and hero_router asks for it once. hero_router translates for browsers and for other Heroes. So a service knows nothing of Mycelium, of TLS or of the web, and that is why the library can be this small.

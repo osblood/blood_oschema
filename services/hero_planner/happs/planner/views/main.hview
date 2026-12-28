@@ -755,23 +755,18 @@ every 5s
 
 # One place in the rail with a second line under its name ("from Bo"); `faded`
 # is the muted style of a copy that is no longer shared.
-component ShareRow(icon: string, label: string, sub: string = "", on: bool = false, faded: bool = false, dot: bool = false)
+component ShareRow(icon: string, label: string, sub: string, on: bool = false, faded: bool = false, dot: bool = false)
     event click()
-    El tag="button" class=(on ? "rb on" : "rb") label=(sub != "" ? label + ", " + sub : label) title=(sub != "" ? label + " · " + sub : label) style=(faded ? "flex:none;color:var(--faint)" : "flex:none")
+    El tag="button" class=(on ? "ni on" : "ni") label=(label + ", " + sub) title=(label + " · " + sub) style=(faded ? "flex:none;color:var(--mut)" : "flex:none")
         on click: emit click()
-        Icon icon
-        if ui.form != "phone"
-            # A project's name wraps whole in the narrow rail, never cut to "test_ux_lau" (ux 1217).
-            El label tag="span" class="rbl" style="white-space:normal;word-break:break-word;text-overflow:clip;line-height:1.25;text-align:center"
-            # the second line ("from <owner>") wraps whole: a name is not cut
-            if sub != ""
-                El sub tag="span" class="rbl" style="font-size:9.5px;color:var(--faint);white-space:normal;word-break:break-word;text-overflow:clip;line-height:1.25;text-align:center"
+        El tag="span" class="nil"
+            Icon icon
+            El tag="span" style="display:flex;flex-direction:column;min-width:0;padding:5px 0"
+                El label tag="span" style="overflow:hidden;text-overflow:ellipsis"
+                # Who shares it wraps whole: a name is not cut.
+                El sub tag="span" style="font-size:12px;font-weight:400;color:var(--mut);white-space:normal;word-break:break-word"
         if dot
-            El tag="i" class="rbdot"
-
-# A group's name in the rail, small enough for its width.
-component RailHead(label: string)
-    El label tag="span" class="sec plain" style="flex:none;padding:10px 2px 2px;text-align:center;font-size:10px;white-space:normal"
+            El tag="i" style="flex:none;width:6px;height:6px;border-radius:50%;background:var(--text)"
 
 # "Sending" while a change is on its way to the owner; "Not delivered" when
 # Communicator gave up on it.
@@ -808,13 +803,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                     if !home_ok
                         Section "Projects"
                         if size(pj_rows) == 0 && projects.?value.hasValue()
-                            NavItem "No projects yet" icon="grid"
-                                on click
-                                    set scope = "plan"
-                                    set p_name = ""
-                                    set p_desc = ""
-                                    set p_lead = me_name != "" ? me_name : ui.name
-                                    set p_open = true
+                            El "No projects yet" class="mut" style="padding:4px 10px;font-size:12px"
                         else
                             for p in pj_rows key p.?sid.orValue("0000") max 500
                                 NavItem p.name icon="grid" on=(scope != "todo" && p.?sid.orValue("0000") == proj)
@@ -824,32 +813,26 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                         set jn = ""
                                         set pj = p.?sid.orValue("0000")
                                         set bd = ""
-                    # With sharing: Invitations, My projects, Shared with me.
+                    # With sharing: Invitations, Projects, Shared with me.
                     if home_ok
                         if size(invs) > 0
                             Section "Invitations"
                             for i in invs key i.invite_sid max 50
-                                NavItem i.project_name icon="inbox" on=(inv == i.invite_sid)
+                                ShareRow "inbox" label=i.project_name sub=("from " + i.owner_name) on=(inv == i.invite_sid) dot=true
                                     on click
                                         set scope = scope == "todo" ? "plan" : scope
                                         open_invite(id=i.invite_sid)
                         Section "Projects"
                         if size(home.mine) == 0 && size(shared_rows) == 0
-                            NavItem "No projects yet" icon="grid"
-                                on click
-                                    set scope = "plan"
-                                    set p_name = ""
-                                    set p_desc = ""
-                                    set p_lead = me_name != "" ? me_name : ui.name
-                                    set p_open = true
+                            El "No projects yet" class="mut" style="padding:4px 10px;font-size:12px"
                         else
                             for h in home.mine key h.project_sid max 500
-                                NavItem h.name icon=(h.shared ? "user" : "grid") on=(scope != "todo" && open_p == h.project_sid)
+                                NavItem h.name icon=(h.shared ? "contacts" : "grid") on=(scope != "todo" && open_p == h.project_sid)
                                     on click: open_home(sid=h.project_sid, joining="")
                         if size(shared_rows) > 0
                             Section "Shared with me"
                             for k, h in shared_rows key string(k) + "/" + h.project_sid + "/" + h.owner_name + "/" + h.name max 500
-                                NavItem h.name icon="user" on=(scope != "todo" && (h.project_sid != "" ? open_p == h.project_sid : jn == h.owner_name + "/" + h.name))
+                                ShareRow "user" label=h.name sub=shared_sub(string(h.state), h.owner_name) faded=(string(h.state) == "ended") on=(scope != "todo" && (h.project_sid != "" ? open_p == h.project_sid : jn == h.owner_name + "/" + h.name))
                                     on click: open_home(sid=h.project_sid, joining=(h.project_sid == "" ? h.owner_name + "/" + h.name : ""))
                 Section (pname != "" ? pname : "Project")
                 NavItem "Plan" icon="home" on=(scope == "plan")
@@ -908,7 +891,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         if size(home.mine.filter(h, found(h.name, lq))) > 0
                             Section "My projects" plain=true
                             for h in home.mine.filter(h, found(h.name, lq)) key h.project_sid max 500
-                                ItemRow h.name icon=(h.shared ? "user" : "grid") sub=(h.shared ? "Shared" : "") on=(open_p == h.project_sid)
+                                ItemRow h.name icon=(h.shared ? "contacts" : "grid") sub=(h.shared ? "Shared" : "") on=(open_p == h.project_sid)
                                     on click: open_home(sid=h.project_sid, joining="")
                         if size(shared_rows.filter(h, found(h.name, lq))) > 0
                             Section "Shared with me" plain=true
@@ -916,7 +899,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                 ItemRow h.name icon="user" sub=shared_sub(string(h.state), h.owner_name) on=(h.project_sid != "" ? open_p == h.project_sid : jn == h.owner_name + "/" + h.name)
                                     on click: open_home(sid=h.project_sid, joining=(h.project_sid == "" ? h.owner_name + "/" + h.name : ""))
                     if lq.trim() != "" && list_hits == 0
-                        Text ("Nothing here is called \"" + lq.trim() + "\".") tone=mut size=13
+                        Text ("Nothing here is called \"" + lq.trim() + "\".") tone=mut size=14
                     # On a phone the list is the whole screen: what could not be read, or that
                     # there is nothing yet, is said here (gate 24 and 27: an empty screen said nothing).
                     if scope != "todo" && has(projects.error) && !projects.?value.hasValue()
@@ -1079,7 +1062,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                     Column gap=3 padding=3 grow=1
                         # What the project is about, as typed for it (e2e 15 Dec P4).
                         if cur_p.description.trim() != ""
-                            Text cur_p.description.trim() tone=mut size=13
+                            Text cur_p.description.trim() tone=mut size=14
                         # Four across on a desktop, two on a phone.
                         Grid min=150 gap=3
                             StatCard "Milestones" value=string(ch_m.map(c, c.count).first().orValue(0)) hint=ch_m.map(c, c.note).first().orValue("") loading=!ov_ok
@@ -1094,11 +1077,11 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                         Row gap=2 align=center
                                             Pill string(sg.kind).replace("_", " ") tone="warning"
                                             Text ((sg.code != "" ? sg.code + " " : "") + sg.title)
-                                            Text sg.reason tone=mut size=12
+                                            Text sg.reason tone=mut size=14
                                     if overview.?value.?signal_count.orValue(0) > 5
-                                        Text ("Showing the first five of " + string(overview.?value.?signal_count.orValue(0))) tone=mut size=12
+                                        Text ("Showing the first five of " + string(overview.?value.?signal_count.orValue(0))) tone=mut size=14
                         if overview.?value.?next.hasValue()
-                            Text ("Next milestone: " + overview.?value.?next.?code.orValue("") + " " + overview.?value.?next.?title.orValue("") + (overview.?value.?next.?target.hasValue() ? " · " + day(overview.?value.?next.?target.orValue(0)) + " · " + string(overview.?value.?next.?days_to_go.orValue(0)) + " days to go" : "") + " · " + string(overview.?value.?next.?req_met.orValue(0)) + " of " + string(overview.?value.?next.?req_total.orValue(0)) + " requirements met" + (overview.?value.?next.?slip_days.orValue(0) > 0 ? " · " + string(overview.?value.?next.?slip_days.orValue(0)) + " days late" : "")) tone=mut size=13
+                            Text ("Next milestone: " + overview.?value.?next.?code.orValue("") + " " + overview.?value.?next.?title.orValue("") + (overview.?value.?next.?target.hasValue() ? " · " + day(overview.?value.?next.?target.orValue(0)) + " · " + string(overview.?value.?next.?days_to_go.orValue(0)) + " days to go" : "") + " · " + string(overview.?value.?next.?req_met.orValue(0)) + " of " + string(overview.?value.?next.?req_total.orValue(0)) + " requirements met" + (overview.?value.?next.?slip_days.orValue(0) > 0 ? " · " + string(overview.?value.?next.?slip_days.orValue(0)) + " days late" : "")) tone=mut size=14
                         # On a phone the four tabs are two rows of two: all in
                         # sight, none cut at the screen's edge (QA 17 Dec).
                         if ui.form == "phone"
@@ -1133,7 +1116,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                             item c
                                                 Column gap=2
                                                     Text ((c.code != "" ? c.code + " " : "") + c.title) weight=bold strike=(c.state == "done")
-                                                    Text (c.date != "" ? word(c.kind) + " · " + day_s(c.date) : word(c.kind)) tone=mut size=12
+                                                    Text (c.date != "" ? word(c.kind) + " · " + day_s(c.date) : word(c.kind)) tone=mut size=14
                                                     if mark(c.sid, sending, not_sent) != ""
                                                         SendMark mark(c.sid, sending, not_sent) owner=owner
                                             menu c
@@ -1227,7 +1210,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                     EmptyState "This project has no board" icon="tasks"
                                 else
                                     if size(board_cards) == 0
-                                        Text (can_edit ? "No cards yet. New card adds one." : "No cards yet.") tone=mut size=13
+                                        Text (can_edit ? "No cards yet. New card adds one." : "No cards yet.") tone=mut size=14
                                     Board board_cards as c key=c.sid columns=cols labels=cols group="column" selected=selected
                                         on select
                                             set selected = key
@@ -1236,7 +1219,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                         item c
                                             Column gap=2
                                                 Text c.title weight=bold
-                                                Text (c.owner != "" ? c.code + " · " + c.owner : c.code) tone=mut size=12
+                                                Text (c.owner != "" ? c.code + " · " + c.owner : c.code) tone=mut size=14
                                                 if mark(c.sid, sending, not_sent) != ""
                                                     SendMark mark(c.sid, sending, not_sent) owner=owner
                                         menu c
@@ -1262,7 +1245,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                 # where it matters, to someone with shared projects.
                 if scope == "todo" && home_ok && (size(home.shared) > 0 || size(home.mine.filter(h, h.shared)) > 0)
                     Column padding=3
-                        Text "Your to-dos are personal: they are not shared with the people in your shared projects." tone=mut size=13
+                        Text "Your to-dos are personal: they are not shared with the people in your shared projects." tone=mut size=14
                 if scope == "todo"
                     match todos
                         loading
@@ -1315,7 +1298,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                                         Avatar m.name
                                         Column gap=0 grow=1
                                             Text (m.me ? m.name + " (you)" : m.name) weight=bold
-                                            Text (m.owner ? "Owner" : role_name(string(m.role)) + " · " + state_word(string(m.state))) tone=mut size=12
+                                            Text (m.owner ? "Owner" : role_name(string(m.role)) + " · " + state_word(string(m.state))) tone=mut size=14
                                         if json.encode(m).contains('"delivery": "not_delivered"')
                                             Tooltip (m.name + "'s Hero never took the invitation. Send it again.")
                                                 Pill "Not delivered" tone="warning"
@@ -1400,7 +1383,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         Field "Lead (required)" hint="Who leads the project: your name will do."
                             TextInput value<=>p_lead placeholder="yourname.mycelium"
                         if p_name.trim() == "" || p_lead.trim() == ""
-                            Text ("To create it, fill in " + (p_name.trim() == "" && p_lead.trim() == "" ? "the name and the lead." : p_name.trim() == "" ? "the name." : "the lead.")) tone=mut size=12
+                            Text ("To create it, fill in " + (p_name.trim() == "" && p_lead.trim() == "" ? "the name and the lead." : p_name.trim() == "" ? "the name." : "the lead.")) tone=mut size=14
                     slot actions
                         Button "Cancel"
                             on click: close_p()
@@ -1427,7 +1410,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         else
                             KeyValue [["Title", m_title], ["What must be true", m_desc], ["Kind", word(m_kind)], ["Target date", day_s(m_date)], ["State", word(m_state)], ["Owner", mem_names[?(mem_sids.indexOf(m_owner))].orValue("Nobody")]]
                         if can_edit && m_title.trim() == ""
-                            Text ("To " + (m_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=12
+                            Text ("To " + (m_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=14
                         if f_err != ""
                             LoadError text=f_err title="Could not save the milestone"
                     slot actions
@@ -1465,7 +1448,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         else
                             KeyValue [["Title", r_title], ["Description", r_desc], ["Priority", word(r_prio)], ["State", word(r_state)], ["Due", day_s(r_due)], ["Owner", mem_names[?(mem_sids.indexOf(r_owner))].orValue("Nobody")], ["Milestone", ms_labels[?(ms_opts.indexOf(r_ms))].orValue("None")]]
                         if can_edit && r_title.trim() == ""
-                            Text ("To " + (r_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=12
+                            Text ("To " + (r_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=14
                         if f_err != ""
                             LoadError text=f_err title="Could not save the requirement"
                     slot actions
@@ -1505,7 +1488,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         else
                             KeyValue [["Title", v_title], ["Description", v_desc], ["Kind", word(v_kind)], ["State", word(v_state)], ["Start", day_s(v_start)], ["Due", day_s(v_due)], ["Owner", mem_names[?(mem_sids.indexOf(v_owner))].orValue("Nobody")], ["Milestone", ms_labels[?(ms_opts.indexOf(v_ms))].orValue("None")]]
                         if can_edit && v_title.trim() == ""
-                            Text ("To " + (v_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=12
+                            Text ("To " + (v_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=14
                         if f_err != ""
                             LoadError text=f_err title="Could not save the deliverable"
                     slot actions
@@ -1538,7 +1521,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                         else
                             KeyValue [["Title", c_title], ["Notes", c_notes], ["Column", c_col], ["Due", day_s(c_due)], ["Owner", mem_names[?(mem_sids.indexOf(c_owner))].orValue("Nobody")]]
                         if can_edit && c_title.trim() == ""
-                            Text ("To " + (c_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=12
+                            Text ("To " + (c_sid == "" ? "create" : "save") + " it, fill in the title.") tone=mut size=14
                         if f_err != ""
                             LoadError text=f_err title="Could not save the card"
                     slot actions
@@ -1564,7 +1547,7 @@ AppShell clock=ui.today app="apps/planner/views/main"
                             Field "Due"
                                 DateInput value<=>t_due
                         if t_title.trim() == ""
-                            Text "To save it, fill in the title." tone=mut size=12
+                            Text "To save it, fill in the title." tone=mut size=14
                     slot actions
                         Button "Cancel"
                             on click: close_t()

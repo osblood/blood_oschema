@@ -56,6 +56,8 @@ pub struct Def {
     pub origin: str = "",
     pub root: bool = false,
     pub translatable: bool = false,
+    /// Declared as `Level: str = ..`.
+    pub typed: bool = false,
     /// Made by the rules for stored types, not written in a file.
     pub made: bool = false,
     pub file: str = "",
@@ -64,7 +66,10 @@ pub struct Def {
 
 pub struct Import { pub domain: str, pub name: str, pub file: str, pub line: u64, pub column: u64 }
 
-pub struct Param { pub name: str, pub ty: u64, pub optional: bool = false }
+pub struct Param { pub name: str, pub ty: u64, pub optional: bool = false, pub doc: Vec<str> = [] }
+
+/// `@deletes(Project, trash)`: the kind of row a method removes, and whether it can come back.
+pub struct Deletes { pub what: str, pub mode: str }
 
 pub struct Stream { pub emits: Vec<str> = [], pub filter: str = "", pub endpoint: str = "", pub done: str = "" }
 
@@ -77,7 +82,10 @@ pub struct Method {
     /// `public`, `trusted`, or the claims.
     pub auth: str = "",
     pub readonly: bool = false,
+    pub deletes: Option<Deletes> = .None,
     pub doc: Vec<str> = [],
+    /// The `service` it stands in.
+    pub of: str = "",
     pub made: bool = false,
     pub file: str = "",
     pub line: u64 = 0,
@@ -85,6 +93,10 @@ pub struct Method {
 
 pub struct Domain {
     pub name: str,
+    /// The name of its `service`, and of the first by name when there are more; `version` and `about` are of that one.
+    pub title: str = "",
+    /// The folder it was read from.
+    pub dir: str = "",
     pub version: str = "",
     pub about: str = "",
     /// `auth: enforced`: each method must say who may call it.

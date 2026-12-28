@@ -31,9 +31,11 @@ query items_status_q = hero_planner.track.track_items(project_sid=active_proj)
     when active_proj != ""
 
 let status_rows = items_status_q.?value.orValue([])
-let bad_keys = status_rows.filter(c, c.label == "late" || c.label == "at risk").map(c, string(c.item.kind) + ":" + c.item.sid)
-let gap_keys = status_rows.filter(c, c.label == "gap").map(c, string(c.item.kind) + ":" + c.item.sid)
-let ok_keys = status_rows.filter(c, c.label == "done" || c.label == "on track" || c.label == "met").map(c, string(c.item.kind) + ":" + c.item.sid)
+# Planner's words for an item's state: `at_risk` and `on_track` since 22 Dec,
+# "at risk" and "on track" from an older Planner. Read as text, so both pass.
+let bad_keys = status_rows.filter(c, string(c.label) in ["late", "at_risk", "at risk"]).map(c, string(c.item.kind) + ":" + c.item.sid)
+let gap_keys = status_rows.filter(c, string(c.label) == "gap").map(c, string(c.item.kind) + ":" + c.item.sid)
+let ok_keys = status_rows.filter(c, string(c.label) in ["done", "met", "on_track", "on track"]).map(c, string(c.item.kind) + ":" + c.item.sid)
 
 fn node_tone(id: string, bads: [string], gaps: [string], oks: [string]) -> string = id in bads ? "danger" : (id in gaps ? "warning" : (id in oks ? "success" : "neutral"))
 fn node_state(id: string, bads: [string], gaps: [string], oks: [string]) -> string = id in bads ? "at risk" : (id in gaps ? "gap" : (id in oks ? "ok" : ""))
@@ -183,7 +185,7 @@ PlannerShell page="trace" proj=active_proj projects=pj_rows.map(p, {sid=string(p
                             Badge sel_node.group tone="info"
                             if sel_node.state != ""
                                 Badge sel_node.state tone=(sel_node.tone == "danger" ? "danger" : (sel_node.tone == "warning" ? "warning" : "success"))
-                            Text sel_node.id mono=true size=12 tone=mut
+                            Text sel_node.id mono=true size=14 tone=mut
                             Spacer
                             if sel_node.group == "Foundry"
                                 Button "Open Repos" size=sm

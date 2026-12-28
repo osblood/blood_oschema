@@ -14,6 +14,8 @@ NAME    := blood_planner
 BIN     := target/bin
 INSTALL := $(or $(PATH_BIN),$(HOME)/hero/bin)
 PLANNER := services/hero_planner/oschemas hero_planner planner planner
+# All of this folder goes in the program: schemas, happs, flows.
+CARRY   := services/hero_planner hero_planner planner planner
 CASES   := cases/oschemas cases cases cases
 # The commit goes in only when all is committed: another name would be a lie.
 COMMIT  := $(shell [ -z "$$(git status --porcelain 2>/dev/null)" ] && git rev-parse HEAD 2>/dev/null)
@@ -36,13 +38,20 @@ help: ## Show this list
 	@echo "Options: FILTER=<test>  LINES=<n>  ROWS=<n>  M='<message>'"
 
 ##@ Build
+# Blood loads a whole workspace, and this one is not whole without the gen/ that the generator writes. So
+# the generator is built in a workspace of its own, a mirror in target/: a fresh clone has no gen/ yet.
+ALONE := target/generator
 generator: libs stamp ## The generator, from its source
-	@mkdir -p $(BIN)
-	@blood build $(MODE) oschema.main -o $(BIN)/oschema
+	@mkdir -p $(BIN) $(ALONE)/lib
+	@$(BLOOD_LIB)/scripts/mirror.py oschema_generator $(ALONE)/oschema_generator lib/rpcbin $(ALONE)/lib/rpcbin
+	@printf 'Workspace {\n    toolchain: "0.0.25"\n    members: ["lib/rpcbin", "oschema_generator"]\n}\n' > $(ALONE)/workspace.new
+	@cmp -s $(ALONE)/workspace.new $(ALONE)/workspace.blood || { cp $(ALONE)/workspace.new $(ALONE)/workspace.blood; cd $(ALONE) && blood pkg lock > /dev/null; }
+	@cd $(ALONE) && blood build $(MODE) oschema.main -o ../../$(BIN)/oschema
 
 gen: generator ## Write gen/ of the planner and the cases from their schemas
 	@$(BIN)/oschema gen $(PLANNER)
 	@$(BIN)/oschema gen $(CASES)
+	@$(BIN)/oschema meta $(CARRY) "$(COMMIT)"
 
 stamp:
 	@mkdir -p target
@@ -50,7 +59,9 @@ stamp:
 	@cmp -s target/stamp.new planner/stamp.blood || cp target/stamp.new planner/stamp.blood
 
 build: gen ## The planner, its checker and the test client, for debug: builds fast
-	@$(MAKE) --no-print-directory -j 2 $(BIN)/planner $(BIN)/planner_check $(BIN)/compat
+	@# One first: two that load changed sources at the same moment stop each other.
+	@$(MAKE) --no-print-directory $(BIN)/planner
+	@$(MAKE) --no-print-directory -j 2 $(BIN)/planner_check $(BIN)/compat
 
 release: ## The same, optimized
 	@$(MAKE) --no-print-directory build MODE=

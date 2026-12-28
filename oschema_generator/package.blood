@@ -2,5 +2,5 @@
 Package {
     name: "oschema"
     entry: "oschema.main"
-    deps: [Dep { name: "rpcbin" }]
+    deps: [Dep { name: "rpcbin" }, Dep { name: "toml", source: .Blood }]
 }

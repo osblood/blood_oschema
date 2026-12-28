@@ -13,17 +13,22 @@ RUST_NAME := hero_planner
 # Every run has files of its own, so each server starts with nothing.
 NR := $(shell date +%Y%m%d_%H%M%S)
 
-.PHONY: all build run files stop
+.PHONY: all build build-meta run files meta stop
 all: ## everything
 	@$(MAKE) --no-print-directory build
 	$(MAKE) --no-print-directory run
 	$(MAKE) --no-print-directory files
+	$(MAKE) --no-print-directory meta
 
 build: ## the Blood programs, the Rust client, and the real Rust planner as judge
 	@$(MAKE) --no-print-directory -C .. build
 	cp ../../hero_planner/hero_repo.toml judge/hero_repo.toml
 	(cd judge && CARGO_TARGET_DIR=$(CARGO_DIR) cargo build --release -q)
 	(cd rust && CARGO_TARGET_DIR=$(CARGO_DIR) cargo build --release -q)
+	$(MAKE) --no-print-directory build-meta
+
+build-meta:
+	@cd meta && CARGO_TARGET_DIR=$(CARGO_DIR) cargo build --release -q
 
 # $(call serve,blood file,rust file): both servers, each on its file, and wait until they answer.
 # `hero_planner` is the name of the real planner, so none may run on this Hero at the same time.
@@ -76,6 +81,16 @@ files: ## the store of one, read and written by the other
 	$(BIN)/planner_check $$B; $(BIN)/planner_check $$R
 	$(BIN)/compat same $(OUT)/file-of-blood_read-by-blood $(OUT)/file-of-blood_read-by-rust
 	$(BIN)/compat same $(OUT)/file-of-rust_read-by-rust $(OUT)/file-of-rust_read-by-blood
+
+# No server is needed. A schema for the constructs that the others do not have is in meta/oschemas.
+meta: build-meta ## what is in the program, and the OpenRPC documents: the same as from Rust, word for word
+	@mkdir -p $(OUT)
+	docs() { $(BIN)/oschema docs $$1 $$2 > $(OUT)/docs_$$2.json; $(RUST)/meta_test docs $$1 $$2 $(OUT)/docs_$$2.json; }
+	docs ../services/hero_planner/oschemas hero_planner
+	docs ../services/hero_proc/oschemas hero_proc
+	docs ../cases/oschemas cases
+	docs meta/oschemas more
+	$(RUST)/meta_test program $(BIN)/planner ../services/hero_planner
 
 # By the process ids that `serve` wrote down, and only when it is still that program.
 stop: ## stop both servers
