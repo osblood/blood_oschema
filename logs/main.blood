@@ -59,20 +59,33 @@ priv fn probe() needs { std.sys.Net, std.sys.Env, std.sys.Stdio } fails { rpcbin
     let _ = provide { rpcbin.Sessions.Remote(router) } { rpcbin.Sessions.session_close(opened.rpc_session)? }
 }
 
-priv fn serve_logs(server: rpcbin.Server) -> bool needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.tasks.Tasks } {
+/// Serves until its task is cancelled, or, `until_told`, until SIGTERM or SIGINT.
+priv fn serve_logs(server: rpcbin.Server, until_told: bool) -> u8
+    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+{
     let all: std.sync.Mutex<Vec<logs.logs.Line>> = std.sync.Mutex.new([])
     defer { let _ = std.sync.Mutex.into_inner(move all) }
     let bus = rpcbin.Bus.new()
     defer rpcbin.Bus.close(move bus)
-    serve_from(server, all, bus)
+    serve_from(server, all, bus, until_told)
 }
 
-priv fn serve_from(server: rpcbin.Server, all: view std.sync.Mutex<Vec<logs.logs.Line>>, bus: rpcbin.Bus) -> bool
-    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.tasks.Tasks }
+priv fn serve_from(server: rpcbin.Server, all: view std.sync.Mutex<Vec<logs.logs.Line>>, bus: rpcbin.Bus, until_told: bool) -> u8
+    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
 {
     provide { rpcbin.Live.On(bus.state, bus.due) } {
         provide { App(all) } {
-            try { rpcbin.serve(server, bus)?; true } catch { e => { say("cannot serve ${server.path}: ${e.kind}"); false } }
+            if until_told {
+                return provide { std.sys.Signals.Live } {
+                    try {
+                        let watch = rpcbin.stop_signals()?
+                        let code = rpcbin.serve_until_told(server, bus, watch)
+                        std.sys.Signals.close(move watch) ?? ()
+                        code
+                    } catch { e => { say("no signals: ${e.kind}"); 1 } }
+                }
+            }
+            try { rpcbin.serve(server, bus)?; 0 } catch { e => { say("cannot serve ${server.path}: ${e.kind}"); 1 } }
         }
     }
 }
@@ -151,30 +164,6 @@ priv fn same_ids() -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio } {
     wrong
 }
 
-/// Serves until SIGTERM or SIGINT, and then removes the socket.
-priv fn until_stopped(server: rpcbin.Server) -> u8
-    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
-{
-    provide { std.sys.Signals.Live } {
-        let watch = std.sys.Signals.open([std.sys.Signal.Term, std.sys.Signal.Int]) catch { _ => return 1 }
-        let over = std.sync.Atomic.new(false)
-        let code: u8 = scope {
-            let running = fork { let _ = serve_logs(server); over.store(true, .Release) }
-            let served = true
-            while true {
-                // A server that could not start must not wait for a signal.
-                if over.load(.Acquire) { served = false; break }
-                let told: bool = try { std.sys.Signals.wait(watch, .Some(200000000))? is .Some(_) } catch { _ => true }
-                if told { break }
-            }
-            std.tasks.Task.cancel(move running)
-            if served { 0 } else { 1 }
-        }
-        std.sys.Signals.close(move watch) ?? ()
-        code
-    }
-}
-
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let server = rpcbin.Server {
@@ -183,9 +172,9 @@ pub fn main() -> u8 {
         }
         let args = std.os.args()
         if args.contains("ids") { return same_ids() }
-        if args.contains("serve") { return until_stopped(server) }
+        if args.contains("serve") { return serve_logs(server, true) }
         scope {
-            let running = fork { serve_logs(server) }
+            let running = fork { serve_logs(server, false) }
             std.sys.Clock.sleep(std.time.millis(200))
             let code: u8 = try {
                 probe()?

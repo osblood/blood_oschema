@@ -34,7 +34,7 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 
 `# Note [rootobject]` gives all the methods it gives in Rust: `_get`, `_set`, `_delete`, `_list`, `_list_full`, `_exists`, `_find`, `_page`, `_page_full`, `_search`, and `export`, `seed`, `apply` and `plan` for the domain. Their ids and shapes are the same.
 
-**But only their declarations.** There is no store behind them: you write these methods yourself. A shared store, as OSIS is for Rust, is the largest piece that is missing.
+**They work without a line of yours.** The library `store` keeps them in SQLite, in the form of the Rust library. The bulk methods `export`, `seed`, `apply` and `plan` are declared, and not made yet.
 
 ## Stricter than Rust
 
@@ -50,13 +50,18 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 | a fixed list of numbers | not made. It does not compile in Rust either |
 | a tuple of more than two | not made |
 
+## On a stored type
+
+| | |
+|---|---|
+| **`@nonblank`, `@min_length`, `@min_items`, `@unique`, `@ref`** | checked at each write by the store. On a type that is not stored your method must do it |
+| **`@index`** | a column in the index of the store; without it a filter on the field is refused |
+
 ## Not there yet
 
 | | |
 |---|---|
 | **A type of another service** | hero_build_orchestration takes types from two other repos. Rust finds them through settings of the build. Here it is refused |
-| **`@nonblank`, `@min_length`, `@min_items`, `@unique`, `@ref`** | read, and not checked. Your method must do it |
-| **`@index`** | only means something with a store |
 | **Types for events** | the protocol has them. The schema language only takes names, in Rust too |
 | **`intent.otoml`** | not read. The router uses it, not the service |
 

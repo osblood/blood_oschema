@@ -1,0 +1,21 @@
+namespace oschema
+
+/// What this version writes for the schemas in `cases`, as one number.
+priv const WRITTEN: str = "2 23651c206e06c9f5"
+
+test "the version is raised when the generator writes something else" {
+    provide { std.sys.Host } {
+        let s = load("cases/oschemas", "cases", [])?
+        let all = joined(s, "cases")
+        for d in s.domains { all.push(declarations(s, d, "cases")?); all.push(rows_file(s, d, "cases")? ?? "") }
+        let made = "$VERSION ${short(all)}"
+        // Different: raise `VERSION`, and write here what it says.
+        if made != WRITTEN { std.sys.Stdio.eprintln("written: $made") }
+        assert made == WRITTEN
+    }
+}
+
+test "a file says which version wrote it" {
+    assert version_in("${made_by()}\nnamespace x\n") == VERSION
+    assert version_in("/// Written by `oschema`\n") == 0
+}

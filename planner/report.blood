@@ -126,12 +126,12 @@ priv fn work_tables(c: Calc) -> str {
 
 priv fn money_part(m: planner.track.MoneySummary) -> str {
     let cur = m.currency.clone()
-    let over = if m.overshoot > 0.0 && m.budget > 0.0 { " (**+${money_text(cur, m.overshoot)} over**)" } else { "" }
-    let o = "## Money\n\nBudget ${money_text(cur, m.budget)} · spent ${money_text(cur, m.spent)} · committed ${money_text(cur, m.committed)} · forecast at end ${money_text(cur, m.forecast_end)}$over.\n\n"
+    let over = if m.overshoot > 0.0 && m.budget > 0.0 { " (**+${money_exact(cur, m.overshoot)} over**)" } else { "" }
+    let o = "## Money\n\nBudget ${money_exact(cur, m.budget)} · spent ${money_exact(cur, m.spent)} · committed ${money_exact(cur, m.committed)} · forecast at end ${money_exact(cur, m.forecast_end)}$over.\n\n"
     if m.centers.len() > 0 {
-        markdown_table(mut o, ["Cost center", "Budget", "Committed", "Spent", "Left", "Use"], [[cell(x.name), money_text(cur, x.budget), money_text(cur, x.committed), money_text(cur, x.spent), money_text(cur, x.left), "${x.pct} %"] for x in m.centers])
+        markdown_table(mut o, ["Cost center", "Budget", "Committed", "Spent", "Left", "Use"], [[cell(x.name), money_exact(cur, x.budget), money_exact(cur, x.committed), money_exact(cur, x.spent), money_exact(cur, x.left), "${x.pct} %"] for x in m.centers])
     }
-    if m.revenue_expected > 0.0 || m.revenue_done > 0.0 { o.push("Revenue: ${money_text(cur, m.revenue_done)} received of ${money_text(cur, m.revenue_expected)} expected.\n\n") }
+    if m.revenue_expected > 0.0 || m.revenue_done > 0.0 { o.push("Revenue: ${money_exact(cur, m.revenue_done)} received of ${money_exact(cur, m.revenue_expected)} expected.\n\n") }
     o
 }
 
@@ -145,7 +145,7 @@ priv fn links_and_ledger(d: ProjectData, currency: str) -> str {
     all.sort_by() { a, b => a.date.secs.cmp(b.date.secs) }
     o.push("## Ledger\n\n")
     markdown_table(mut o, ["Date", "Entry", "Kind", "State", "Amount", "For"], [
-        [nice_date(e.date.secs), cell(e.title), camel(store.word(e.kind)), camel(store.word(e.state)), money_text(if e.currency.len() == 0 { currency.clone() } else { e.currency.clone() }, e.amount), paid_for(d, e)]
+        [nice_date(e.date.secs), cell(e.title), camel(store.word(e.kind)), camel(store.word(e.state)), money_exact(if e.currency.len() == 0 { currency.clone() } else { e.currency.clone() }, e.amount), paid_for(d, e)]
         for e in all
     ])
     o

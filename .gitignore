@@ -8,12 +8,14 @@ target/
 *.dylib
 *.dSYM/
 
-# The generated `gen/` folders are NOT here: they are committed, so a service builds without the
-# generator, and a change of a schema shows in the diff. `oschema check` says when they are old.
+# `make gen` writes these from the schemas; the generator is built first, so they always belong to it
+gen/
 
 # Rust, only used as an outside judge
 *.rs.bk
 *.pdb
+# A copy that `make` takes from hero_planner
+/compatibility_test/judge/hero_repo.toml
 .cargo/config.toml
 
 # What lab writes: build reports and locks, often with paths of another machine
@@ -24,6 +26,7 @@ target/
 *.db
 *.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
 *.log
 *.sock

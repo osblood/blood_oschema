@@ -1,0 +1,21 @@
+/// When a write is on the disk.
+///
+/// A call is committed before it is answered, so a program that is killed loses nothing. What the
+/// system still holds in memory is brought to the disk once a second, so when the power goes, the last
+/// second may be lost: whole calls, the last ones first, and never half of one. This is what the Rust
+/// library promises too. To wait for the disk at every call is possible (`synchronous = FULL`), and
+/// makes each write as slow as the disk.
+namespace store
+
+priv const EVERY_MS: u64 = 1000
+
+/// Brings what is written to the disk, every second, until its task is cancelled.
+pub fn keep_on_disk() needs { sql.sqlite.Sqlite, std.tasks.Tasks } {
+    scope {
+        let until = std.tasks.scope_token()
+        while !until.wait_timeout(EVERY_MS * 1000000) {
+            // Busy: a write is going on, and the next round takes it along.
+            let _ = try sql.sqlite.Sqlite.wal_checkpoint()
+        }
+    }
+}

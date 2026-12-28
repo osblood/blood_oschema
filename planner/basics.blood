@@ -60,15 +60,27 @@ pub fn plain_number(v: f64) -> str {
     if rest < 0.000000001 && rest > -0.000000001 { "$whole" } else { std.text.fmt_f64_fixed_ties_even(v, 1) }
 }
 
+/// `0.8`, and `2` for a whole number.
+pub fn number_text(v: f64) -> str { let s = "$v"; if s.ends_with(".0") { s[0..s.len() - 2].clone() } else { s } }
+
 pub fn symbol(currency: str) -> str {
     let c = std.text.upper(std.text.trim(currency))
     match c { "EUR" | "" => "€", "USD" => "$$", "GBP" => "£", _ => c }
 }
 
 /// `€12,400` or `CHF 1,200`, in whole units.
-pub fn money_text(currency: str, v: f64) -> str {
-    let units = round(if v < 0.0 { -v } else { v })
-    let digits = "$units"
+pub fn money_text(currency: str, v: f64) -> str { money_as(currency, v, 1, "") }
+
+/// `€12,400.50`: with cents.
+pub fn money_exact(currency: str, v: f64) -> str {
+    let cents = round((if v < 0.0 { -v } else { v }) * 100.0) % 100
+    money_as(currency, v, 100, if cents < 10 { ".0$cents" } else { ".$cents" })
+}
+
+/// `parts`: into how many the unit is counted. What rounds to nothing has no minus sign.
+priv fn money_as(currency: str, v: f64, parts: i64, tail: str) -> str {
+    let units = round((if v < 0.0 { -v } else { v }) * parts.to_f64())
+    let digits = "${units / parts}"
     let out = if v < 0.0 && units > 0 { "−" } else { "" }
     let mark = symbol(currency)
     out.push(mark)
@@ -77,5 +89,6 @@ pub fn money_text(currency: str, v: f64) -> str {
         if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
         out.push(digits[i..i + 1])
     }
+    out.push(tail)
     out
 }

@@ -5,6 +5,7 @@
 /// | `osis_kv` | a row as OBIN, under `osis:<service>:<type>:<sid>`; the last sid of each writer |
 /// | `osis_kv_set` | the sids of each type |
 /// | `osis_ix_dbs` | the index of each domain, by name |
+/// | `oschema_made_by` | which `oschema` wrote each domain, and for what form of its rows; only Blood has it, and Rust leaves it alone |
 /// | `osis_ix_<n>_doc`, `_list` | the values of the `@index` fields |
 ///
 /// A row and its index are written in one transaction, so no reader sees one without the other.
@@ -56,6 +57,12 @@ CREATE TABLE IF NOT EXISTS osis_ix_multi (
     db    INTEGER NOT NULL,
     field INTEGER NOT NULL,
     PRIMARY KEY (db, field)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS oschema_made_by (
+    domain  TEXT    PRIMARY KEY,
+    oschema INTEGER NOT NULL,
+    shape   TEXT    NOT NULL,
+    since   INTEGER NOT NULL
 ) WITHOUT ROWID;
 "
 
@@ -224,9 +231,9 @@ priv fn make_index(domain: str, fields: Vec<(str, str)>) -> Index needs { sql.Db
 /// row must be put in it.
 pub fn open_index(domain: str, fields: Vec<(str, str)>) -> bool needs { sql.Db, Place } fails { sql.Error } {
     if index_of(domain)? is .Some(i) {
-        let has = [c.name.clone() for c in columns(i)?]
+        let has = ["${c.name}:${c.field_type}" for c in columns(i)?]
         let whole = true
-        for (name, _) in fields { if !has.contains(name) { whole = false } }
+        for (name, kind) in fields { if !has.contains("$name:$kind") { whole = false } }
         if whole { return false }
         let _ = sql"DROP TABLE ${doc(i.id)}".exec()?
         let _ = sql"DROP TABLE ${list(i.id)}".exec()?
@@ -235,6 +242,41 @@ pub fn open_index(domain: str, fields: Vec<(str, str)>) -> bool needs { sql.Db, 
     }
     let _ = make_index(domain, fields)?
     true
+}
+
+/// Whether every row of these types is in the index once, and nothing else is.
+pub fn index_is_whole(domain: str, kinds: Vec<str>) -> bool needs { sql.Db, Place } fails { sql.Error } {
+    let .Some(i) = index_of(domain)? else { return false }
+    for kind in kinds {
+        let key = key_of(kind)
+        let rows = sql"SELECT count(*) FROM osis_kv_set WHERE db = 0 AND key = $key".scalar<i64>()?
+        let there = sql"SELECT count(*) FROM ${doc(i.id)} WHERE _type = $kind".scalar<i64>()?
+        let start = "$kind:"
+        let lost = sql"SELECT $start || member FROM osis_kv_set WHERE db = 0 AND key = $key EXCEPT SELECT _id FROM ${doc(i.id)} WHERE _type = $kind LIMIT 1".scalar_opt<str>()?
+        if rows != there || lost is .Some(_) { return false }
+    }
+    true
+}
+
+/// Takes everything out of the index of a domain, to fill it again.
+pub fn empty_index(domain: str) needs { sql.Db, Place } fails { sql.Error } {
+    let .Some(i) = index_of(domain)? else { return () }
+    let _ = sql"DELETE FROM ${doc(i.id)}".exec()?
+    let _ = sql"DELETE FROM ${list(i.id)}".exec()?
+    let _ = sql"UPDATE osis_ix_dbs SET live = 0, opstamp = opstamp + 1 WHERE id = ${i.id}".exec()?
+}
+
+@derive(sql.Row) pub struct MadeBy { pub oschema: i64, pub shape: str }
+
+/// Which `oschema` this domain was last opened with.
+pub fn made_by(domain: str) -> Option<MadeBy> needs { sql.Db, Place } fails { sql.Error } {
+    let name = index_name(domain)
+    sql"SELECT oschema, shape FROM oschema_made_by WHERE domain = $name".query_opt<MadeBy>()?
+}
+
+pub fn set_made_by(domain: str, oschema: i64, shape: str, now: i64) needs { sql.Db, Place } fails { sql.Error } {
+    let name = index_name(domain)
+    let _ = sql"INSERT INTO oschema_made_by (domain, oschema, shape, since) VALUES ($name, $oschema, $shape, $now) ON CONFLICT (domain) DO UPDATE SET oschema = excluded.oschema, shape = excluded.shape, since = excluded.since".exec()?
 }
 
 priv fn take_out(i: Index, kind: str, sid: str) -> i64 needs { sql.Db } fails { sql.Error } {
@@ -256,7 +298,7 @@ priv fn put_in(domain: str, fields: Vec<(str, str)>, kind: str, sid: str, cells:
     let values: Vec<sql.Val> = [sql.text(sid), sql.text(id), sql.text(kind)]
     for c in cells { if c.one != sql.Val.Null { names.push(c.field.clone()); values.push(c.one.clone()) } }
     let into = std.text.join(["\"$n\"" for n in names], ", ")
-    let row = sql"INSERT INTO ${doc(i.id)} (${sql.frag(into)}) VALUES (${sql.list(values)}) RETURNING osis_docid AS id".returning_one<Id>()?.id
+    let row = sql"INSERT INTO ${doc(i.id)} (${sql.frag(into)}) VALUES ${sql.list(values)} RETURNING osis_docid AS id".returning_one<Id>()?.id
     let lists = [c.clone() for c in cells if c.many.len() > 0]
     if lists.len() > 0 {
         let all = [c.name.clone() for c in columns(i)?]

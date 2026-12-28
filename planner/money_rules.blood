@@ -11,7 +11,7 @@ impl store.Rules for CurrencyRate {
     fn before(mut x: Self) fails { rpcbin.Fault } {
         x.code = std.text.upper(std.text.trim(x.code))
         if !(x.rate > 0.0 && x.rate <= std.f64.MAX) {
-            fail store.refused_as("rate: must be above zero (units of ${x.code} per 1 unit of the project currency), got ${x.rate}", "{\"field\":\"rate\",\"reason\":\"not_positive\"}")
+            fail store.refused_as("rate: must be above zero (units of ${x.code} per 1 unit of the project currency), got ${planner.number_text(x.rate)}", "{\"field\":\"rate\",\"reason\":\"not_positive\"}")
         }
     }
 }

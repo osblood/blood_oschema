@@ -99,11 +99,11 @@ priv const EXAMPLE: str = r#"{
     {"archived": false, "board_sid": "0001", "code": "C12", "column": "Done", "owner_sid": "0201", "position": 11.0, "project_sid": "0001", "sid": "0b01", "title": "Shop theme picker"}
   ],
   "resources": [
-    {"address": "Ghent", "capacity": 120.0, "capacity_unit": "people", "cost_center_sid": "0101", "kind": "place", "name": "Launch venue Ghent", "project_sid": "0001", "rate": 1800.0, "rate_unit": "day", "sid": "0001"},
-    {"capacity": 4.0, "capacity_unit": "desks", "cost_center_sid": "0201", "kind": "place", "name": "Co-working desks", "project_sid": "0001", "rate": 900.0, "rate_unit": "month", "sid": "0101"},
-    {"capacity": 3.0, "capacity_unit": "units", "cost_center_sid": "0001", "kind": "equipment", "name": "Test card readers", "project_sid": "0001", "rate": 240.0, "rate_unit": "one_time", "sid": "0201"},
-    {"cost_center_sid": "0201", "description": "1.4 % + €0.25 per sale", "kind": "service", "name": "Payment provider", "project_sid": "0001", "rate": 1.4, "rate_unit": "percent", "sid": "0301"},
-    {"capacity": 3.0, "capacity_unit": "nodes", "cost_center_sid": "0201", "kind": "service", "name": "Hosting, 3 nodes", "project_sid": "0001", "rate": 310.0, "rate_unit": "month", "sid": "0401"}
+    {"address": "Ghent", "capacity": 120.0, "capacity_unit": "people", "cost_center_sid": "0101", "kind": "place", "name": "Launch venue Ghent", "project_sid": "0001", "rate": 1800.0, "rate_unit": "day", "sid": "r0001"},
+    {"capacity": 4.0, "capacity_unit": "desks", "cost_center_sid": "0201", "kind": "place", "name": "Co-working desks", "project_sid": "0001", "rate": 900.0, "rate_unit": "month", "sid": "r0101"},
+    {"capacity": 3.0, "capacity_unit": "units", "cost_center_sid": "0001", "kind": "equipment", "name": "Test card readers", "project_sid": "0001", "rate": 240.0, "rate_unit": "one_time", "sid": "r0201"},
+    {"cost_center_sid": "0201", "description": "1.4 % + €0.25 per sale", "kind": "service", "name": "Payment provider", "project_sid": "0001", "rate": 1.4, "rate_unit": "percent", "sid": "r0301"},
+    {"capacity": 3.0, "capacity_unit": "nodes", "cost_center_sid": "0201", "kind": "service", "name": "Hosting, 3 nodes", "project_sid": "0001", "rate": 310.0, "rate_unit": "month", "sid": "r0401"}
   ],
   "bookings": [
     {"amount": 18.0, "from": 0, "item_kind": "deliverable", "item_sid": "0101", "project_sid": "0001", "sid": "0001", "target": "member", "target_sid": "0101", "to": 2592000, "unit": "day"},
@@ -112,10 +112,10 @@ priv const EXAMPLE: str = r#"{
     {"amount": 5.0, "from": 0, "item_kind": "deliverable", "item_sid": "0201", "project_sid": "0001", "sid": "0301", "target": "member", "target_sid": "0201", "to": 2592000, "unit": "day"},
     {"amount": 12.0, "from": 0, "item_kind": "milestone", "item_sid": "0001", "project_sid": "0001", "sid": "0401", "target": "member", "target_sid": "0001", "to": 2592000, "unit": "day"},
     {"amount": 8.0, "from": 0, "item_kind": "deliverable", "item_sid": "0701", "project_sid": "0001", "sid": "0501", "target": "member", "target_sid": "0301", "to": 2592000, "unit": "day"},
-    {"amount": 1.0, "from": 12096000, "item_kind": "milestone", "item_sid": "0101", "project_sid": "0001", "sid": "0601", "target": "resource", "target_sid": "0001", "to": 12182400, "unit": "day"},
-    {"amount": 3.0, "from": -2592000, "item_kind": "milestone", "item_sid": "0001", "project_sid": "0001", "sid": "0701", "target": "resource", "target_sid": "0101", "to": 7776000, "unit": "month"},
-    {"amount": 3.0, "from": -1728000, "item_kind": "deliverable", "item_sid": "0101", "project_sid": "0001", "sid": "0801", "target": "resource", "target_sid": "0201", "to": 5184000, "unit": "unit"},
-    {"amount": 2.0, "from": 17280000, "item_kind": "deliverable", "item_sid": "0701", "project_sid": "0001", "sid": "0901", "target": "resource", "target_sid": "0401", "to": 22464000, "unit": "month"}
+    {"amount": 1.0, "from": 12096000, "item_kind": "milestone", "item_sid": "0101", "project_sid": "0001", "sid": "0601", "target": "resource", "target_sid": "r0001", "to": 12182400, "unit": "day"},
+    {"amount": 3.0, "from": -2592000, "item_kind": "milestone", "item_sid": "0001", "project_sid": "0001", "sid": "0701", "target": "resource", "target_sid": "r0101", "to": 7776000, "unit": "month"},
+    {"amount": 3.0, "from": -1728000, "item_kind": "deliverable", "item_sid": "0101", "project_sid": "0001", "sid": "0801", "target": "resource", "target_sid": "r0201", "to": 5184000, "unit": "unit"},
+    {"amount": 2.0, "from": 17280000, "item_kind": "deliverable", "item_sid": "0701", "project_sid": "0001", "sid": "0901", "target": "resource", "target_sid": "r0401", "to": 22464000, "unit": "month"}
   ],
   "cost_centers": [
     {"budget": 80000.0, "kind": "department", "name": "Development", "project_sid": "0001", "sid": "0001"},
@@ -148,10 +148,10 @@ priv const EXAMPLE: str = r#"{
     {"amount": 2500.0, "booking_sid": "0301", "center_sid": "0001", "date": 0, "for_kind": "deliverable", "for_sid": "0201", "kind": "cost", "project_sid": "0001", "resource_sid": "0201", "sid": "0i01", "source": "booking", "state": "planned", "title": "Chloé Martin, 5 day on D3 Onboarding guide draft"},
     {"amount": 6600.0, "booking_sid": "0401", "center_sid": "0201", "date": 0, "for_kind": "milestone", "for_sid": "0001", "kind": "cost", "project_sid": "0001", "resource_sid": "0001", "sid": "0j01", "source": "booking", "state": "planned", "title": "Ana Lopez, 12 day on M1 Private beta"},
     {"amount": 3600.0, "booking_sid": "0501", "center_sid": "0201", "date": 0, "for_kind": "deliverable", "for_sid": "0701", "kind": "cost", "project_sid": "0001", "resource_sid": "0301", "sid": "0k01", "source": "booking", "state": "planned", "title": "Dario Rossi, 8 day on D8 Hosting setup"},
-    {"amount": 1800.0, "booking_sid": "0601", "center_sid": "0101", "date": 12096000, "for_kind": "milestone", "for_sid": "0101", "kind": "cost", "project_sid": "0001", "resource_sid": "0001", "sid": "0l01", "source": "booking", "state": "planned", "title": "Launch venue Ghent, 1 day on M2 Public launch"},
-    {"amount": 2700.0, "booking_sid": "0701", "center_sid": "0201", "date": -2592000, "for_kind": "milestone", "for_sid": "0001", "kind": "cost", "project_sid": "0001", "resource_sid": "0101", "sid": "0m01", "source": "booking", "state": "planned", "title": "Co-working desks, 3 month on M1 Private beta"},
-    {"amount": 720.0, "booking_sid": "0801", "center_sid": "0001", "date": -1728000, "for_kind": "deliverable", "for_sid": "0101", "kind": "cost", "project_sid": "0001", "resource_sid": "0201", "sid": "0n01", "source": "booking", "state": "planned", "title": "Test card readers, 3 unit on D2 Payments bridge 0.9"},
-    {"amount": 620.0, "booking_sid": "0901", "center_sid": "0201", "date": 17280000, "for_kind": "deliverable", "for_sid": "0701", "kind": "cost", "project_sid": "0001", "resource_sid": "0401", "sid": "0o01", "source": "booking", "state": "planned", "title": "Hosting, 3 nodes, 2 month on D8 Hosting setup"}
+    {"amount": 1800.0, "booking_sid": "0601", "center_sid": "0101", "date": 12096000, "for_kind": "milestone", "for_sid": "0101", "kind": "cost", "project_sid": "0001", "resource_sid": "r0001", "sid": "0l01", "source": "booking", "state": "planned", "title": "Launch venue Ghent, 1 day on M2 Public launch"},
+    {"amount": 2700.0, "booking_sid": "0701", "center_sid": "0201", "date": -2592000, "for_kind": "milestone", "for_sid": "0001", "kind": "cost", "project_sid": "0001", "resource_sid": "r0101", "sid": "0m01", "source": "booking", "state": "planned", "title": "Co-working desks, 3 month on M1 Private beta"},
+    {"amount": 720.0, "booking_sid": "0801", "center_sid": "0001", "date": -1728000, "for_kind": "deliverable", "for_sid": "0101", "kind": "cost", "project_sid": "0001", "resource_sid": "r0201", "sid": "0n01", "source": "booking", "state": "planned", "title": "Test card readers, 3 unit on D2 Payments bridge 0.9"},
+    {"amount": 620.0, "booking_sid": "0901", "center_sid": "0201", "date": 17280000, "for_kind": "deliverable", "for_sid": "0701", "kind": "cost", "project_sid": "0001", "resource_sid": "r0401", "sid": "0o01", "source": "booking", "state": "planned", "title": "Hosting, 3 nodes, 2 month on D8 Hosting setup"}
   ],
   "currency_rates": [
     {"code": "USD", "name": "US dollar", "project_sid": "0001", "rate": 1.08, "sid": "0001"}
@@ -197,7 +197,7 @@ priv const EXAMPLE: str = r#"{
     {"from_kind": "deliverable", "from_sid": "0401", "project_sid": "0001", "rel": "ships_in", "sid": "0v01", "to_kind": "milestone", "to_sid": "0101"},
     {"from_kind": "deliverable", "from_sid": "0501", "project_sid": "0001", "rel": "ships_in", "sid": "0w01", "to_kind": "milestone", "to_sid": "0201"},
     {"from_kind": "deliverable", "from_sid": "0701", "project_sid": "0001", "rel": "ships_in", "sid": "0x01", "to_kind": "milestone", "to_sid": "0201"},
-    {"from_kind": "requirement", "from_sid": "0801", "project_sid": "0001", "rel": "met_by", "sid": "0y01", "to_kind": "resource", "to_sid": "0001"},
+    {"from_kind": "requirement", "from_sid": "0801", "project_sid": "0001", "rel": "met_by", "sid": "0y01", "to_kind": "resource", "to_sid": "r0001"},
     {"from_kind": "card", "from_sid": "0001", "project_sid": "0001", "rel": "about", "sid": "0z01", "to_kind": "requirement", "to_sid": "0401"},
     {"from_kind": "card", "from_sid": "0101", "project_sid": "0001", "rel": "about", "sid": "1001", "to_kind": "requirement", "to_sid": "0501"},
     {"from_kind": "card", "from_sid": "0201", "project_sid": "0001", "rel": "about", "sid": "1101", "to_kind": "deliverable", "to_sid": "0201"},

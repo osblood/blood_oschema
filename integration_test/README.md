@@ -1,0 +1,42 @@
+# Integration test
+
+The Blood planner as a real service: hero_proc runs it, hero_router says who calls, and a client asks everything.
+
+```bash
+make          # a release build, then the test
+make run      # only the test: 9 seconds
+```
+
+## What it does
+
+| | Step | What must be true | Time |
+|---|---|---|---|
+| 1 | hero_proc starts the server | it answers on its socket | 1.3 s |
+| 2 | every step of the client | 149 answers are what they should be | 0.3 s |
+| 3 | 16 writers write 4000 rows at once | each has a sid of its own, none is lost | 2.6 to 4 s |
+| 4 | `kill -9` while they write | hero_proc starts it again, and every row that was answered is there | 2.5 s, 2 of them waiting for the kill |
+| 5 | the file is checked by Blood, and by the SQLite of C | the file is whole, the index agrees with the rows | 0.2 s |
+
+Measured on 28 December 2026 on a machine that was busy with other work. Step 5 uses the SQLite of C when
+`make build` was done in `../compatibility_test`.
+
+`make run ROWS=20000` writes more rows.
+
+## By hand
+
+```bash
+make start    # as `test_hero_planner_blood`, beside a real hero_planner
+make status
+make logs
+make restart
+make stop     # stops it and takes it out of hero_proc
+```
+
+In the root of the repo the same words work, always on the same file. Here each `make start` has a new one.
+The files are in `~/hero/var/test_hero_planner_blood/`; that folder may be emptied at any time.
+
+## What it does not show
+
+- **A machine that loses its power.** A killed program loses nothing. When the power goes, the last second may be
+  lost: that is what the server promises, as the Rust one does, and nobody pulled the plug here.
+- **A call from another Hero**, through two routers.

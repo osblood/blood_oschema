@@ -29,3 +29,12 @@ description  = "How an oschema becomes a server in Blood: specs, research and wh
 status       = "ok"
 content_type = "hero_doc"
 dependencies = []
+
+[[content]]
+name         = "blood_planner_tutorial"
+path         = "docs/blood_planner_tutorial"
+display      = "From OSchema to Server"
+description  = "The planner in Blood, step by step: what is generated, and what you write."
+status       = "ok"
+content_type = "hero_doc"
+dependencies = []

@@ -294,19 +294,21 @@ priv fn drop_conn(mut p: std.sys.Poller, c: Conn) needs { std.sys.Net, std.sys.P
     std.sys.Net.close_quiet(std.os.from_raw(c.raw))
 }
 
-/// Serves until SIGTERM or SIGINT, and then removes the socket. The exit code of the program.
-pub fn serve_until_told(s: Server, bus: Bus) -> u8
-    needs { Handler, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
-{
-    provide { std.sys.Signals.Live } {
-        let watch = std.sys.Signals.open([std.sys.Signal.Term, std.sys.Signal.Int]) catch { _ => return 1 }
-        let code = served(s, bus.state, bus.due, watch)
-        std.sys.Signals.close(move watch) ?? ()
-        code
-    }
+/// Takes SIGTERM and SIGINT for [[serve_until_told]]. **Before any `fork`**: a task that was there
+/// already does not know of it, and the signal ends the program at once.
+pub fn stop_signals() -> std.sys.SignalWatcher needs { std.sys.Signals } fails { std.sys.IoError } {
+    std.sys.Signals.open([std.sys.Signal.Term, std.sys.Signal.Int])?
 }
 
-priv fn served(s: Server, state: std.sync.Mutex<BusState>, due: std.sync.Channel<u64>, watch: std.sys.SignalWatcher) -> u8
+/// Serves until SIGTERM or SIGINT, and then removes the socket. The exit code of the program.
+pub fn serve_until_told(s: Server, bus: Bus, watch: std.sys.SignalWatcher) -> u8
+    needs { Handler, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+{
+    // The parts of `bus`: a task cannot take what must be closed.
+    until_told(s, bus.state, bus.due, watch)
+}
+
+priv fn until_told(s: Server, state: std.sync.Mutex<BusState>, due: std.sync.Channel<u64>, watch: std.sys.SignalWatcher) -> u8
     needs { Handler, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
 {
     let over = std.sync.Atomic.new(false)

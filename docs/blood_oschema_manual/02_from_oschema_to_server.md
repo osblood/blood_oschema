@@ -4,6 +4,8 @@
 
 ## The steps
 
+The book *From OSchema to Server* does this with a whole service. In short:
+
 ```bash
 # 1. write the declarations, and once a file to fill in
 oschema gen services/my_service/oschemas my_service my_service my_service
@@ -19,8 +21,10 @@ After step 1 the service already compiles and runs. Each method answers *not mad
 | File | Who writes it | When |
 |---|---|---|
 | `gen/<domain>_api.blood` | `oschema` | each time the schema changes |
+| `gen/<domain>_rows.blood` | `oschema` | the same, for a domain with stored types |
 | `gen/all-domains.blood` | `oschema` | each time a domain comes or goes |
 | `<domain>_live.blood` | **you** | `oschema` makes it once, when it is not there |
+| `<domain>_rules.blood` | **you** | once: what a stored type must obey, beyond the schema |
 | `main.blood` | **you** | once: which layers, which name |
 
 ## What is generated is small

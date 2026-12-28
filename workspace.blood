@@ -1,5 +1,5 @@
 Workspace {
-    members: ["rpcbin", "store", "oschema", "cases", "logs", "planner"]
+    members: ["rpcbin", "store", "oschema", "cases", "logs", "planner", "compatibility_test/blood"]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] },
     ]

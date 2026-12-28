@@ -41,7 +41,9 @@ This writes nothing, and fails when `gen/` is not what the schema says. Put it i
 
 ## Should `gen/` be in the repo?
 
-**Yes.** A reader sees the types, a review shows what a change of the schema does, and a build needs no extra tool.
+**No.** It follows from the schemas and the generator, and both are in the repo. `make` builds the generator first and then writes `gen/`, so what is compiled always belongs to them.
+
+Each file says which version of `oschema` wrote it. An older generator refuses to write over files of a newer one.
 
 ## A domain that goes
 

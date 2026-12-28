@@ -33,7 +33,7 @@ priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> 
 }
 
 /// Opens what is stored. The index of a domain is made again when the schema has other `@index` fields.
-priv fn open_all() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+priv fn open_all() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {
     planner.board.open_rows()?
     planner.code.open_rows()?
     planner.money.open_rows()?
@@ -44,12 +44,28 @@ priv fn open_all() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
     planner.todo.open_rows()?
 }
 
-priv fn serve(server: rpcbin.Server) -> u8
-    needs { sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+priv fn serve(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
+    needs { sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
 {
     let bus = rpcbin.Bus.new()
     defer rpcbin.Bus.close(move bus)
-    provide { App(server.methods) } { rpcbin.serve_until_told(server, bus) }
+    provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) }
+}
+
+/// The server, with the task that brings its rows to the disk.
+priv fn run(server: rpcbin.Server) -> u8
+    needs { sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    fails { std.sys.IoError }
+{
+    let watch = rpcbin.stop_signals()?
+    let code: u8 = scope {
+        let disk = fork { store.keep_on_disk() }
+        let code = serve(server, watch)
+        std.tasks.Task.cancel(move disk)
+        code
+    }
+    std.sys.Signals.close(move watch) ?? ()
+    code
 }
 
 pub fn main() -> u8 {
@@ -64,10 +80,11 @@ pub fn main() -> u8 {
             provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0) } {
                 store.make_tables()?
                 open_all()?
-                serve(server)
+                provide { std.sys.Signals.Live } { run(server)? }
             }
         } catch {
             rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("$file: $text"); 1 },
+            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("$NAME: $kind"); 1 },
             e => { std.sys.Stdio.eprintln("$file: $e"); 1 },
         }
     }

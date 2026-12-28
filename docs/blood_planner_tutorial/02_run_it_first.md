@@ -1,0 +1,34 @@
+# Run It First
+
+You need Blood 0.0.25 in `~/.local/blood`, and hero_proc and hero_router running, as on every Hero.
+
+```bash
+lab repo pull blood_oschema
+cd ~/hero/code/blood_oschema
+make            # generate, check, build
+make start      # the planner, under hero_proc
+make status
+make stop
+```
+
+It runs as `test_hero_planner_blood`, on a socket and a file of its own. A real hero_planner beside it is not touched.
+
+## Ask it something
+
+`compat` is a client in Blood that goes through every domain:
+
+```bash
+make start
+target/bin/compat run test_hero_planner_blood | head
+```
+
+## How long it takes
+
+| | Time |
+|---|---|
+| all programs, for release | 19 to 25 s |
+| the planner, for debug, first time | 26 s |
+| the same after a change in one file | 6 s |
+| only checking types and ownership, after one change | 4 s |
+
+Measured on 28 December 2026, on a machine that was busy with other work. While you write, use `make check`.

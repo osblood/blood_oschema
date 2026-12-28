@@ -214,10 +214,12 @@ priv fn Writer.object(mut w: Writer, ty: u64, name: str, fields: Vec<Field>, doc
 }
 
 /// Types that were met inside another one.
-priv fn Writer.rest(mut w: Writer, json: bool) fails { Wrong } {
+priv fn Writer.rest(mut w: Writer) fails { Wrong } {
     while w.later.len() > 0 {
         let (name, ty) = w.later[0].clone()
         w.later = [w.later[i].clone() for i in 1..w.later.len()]
+        let seen: Vec<str> = []
+        let json = w.has_json(ty, mut seen)
         if w.s.words(ty) is .Some(words) { w.words(ty, name, words, []) } else if w.s.nodes[ty].clone() is Ty.Object { fields } { w.object(ty, name, fields, [], true, json)? }
     }
 }
@@ -297,6 +299,7 @@ pub fn rows_name(d: Domain) -> str { "${pascal(d.name)}Rows" }
 /// The file of one domain.
 pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
     let w = Writer { s, d, pkg: pkg.clone(), kept: kept_of(s) }
+    w.says(made_by())
     w.says("/// Written by `oschema` from the schema of `${d.name}`. Do not edit: it is written again.")
     for m in d.methods { w.says("// ${id_of(s, d, m)} ${m.name}") }
     w.says("namespace $pkg.${d.name}\n")
@@ -308,7 +311,7 @@ pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
         let boxed: Vec<str> = []
         let json = w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
         if s.words(def.ty) is .Some(words) { w.words(def.ty, def.name, words, doc) } else if node is Ty.Object { fields } { w.object(def.ty, def.name, fields, doc, false, json)? }
-        w.rest(json)?
+        w.rest()?
     }
     for (name, methods) in services(d) {
         let api = ""
@@ -332,7 +335,7 @@ pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
             }
             api.push("    ${w.signature(m)?}\n")
         }
-        w.rest(false)?
+        w.rest()?
         if name == rows_name(d) { w.says("/// The methods of the stored types. `$name.Stored` does them.") } else if d.about.len() > 0 { w.says("/// ${d.about}") }
         w.says("@derive(rpcbin.Api)\n@rpcbin.Api(domain: ${quoted(d.name)})\npub service $name {")
         w.out.push(api)
@@ -343,7 +346,7 @@ pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
 
 /// All domains as one list of methods: what a server is given.
 pub fn joined(s: Schema, pkg: str) -> str {
-    let out = "/// Written by `oschema`: the domains of this service as one list. Do not edit.\nnamespace $pkg\n\n"
+    let out = "${made_by()}\n/// Written by `oschema`: the domains of this service as one list. Do not edit.\nnamespace $pkg\n\n"
     let parts: Vec<(str, u64)> = []
     for d in s.domains { for (name, methods) in services(d) { parts.push(("${pkg}.${d.name}.$name", methods.len())) } }
     let names = [n.clone() for (n, _) in parts]

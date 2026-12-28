@@ -193,7 +193,7 @@ priv fn page_method(d: Domain, r: Def, filtered: bool, full: bool) -> str {
 pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } {
     let all = roots(d)
     if all.len() == 0 { return .None }
-    let out = "/// Written by `oschema` from the schema of `${d.name}`: how its types are stored. Do not edit: it is\n/// written again. Your own rules for a type stand in `${d.name}_rules.blood`.\nnamespace $pkg.${d.name}\n\n"
+    let out = "${made_by()}\n/// Written by `oschema` from the schema of `${d.name}`: how its types are stored. Do not edit: it is\n/// written again. Your own rules for a type stand in `${d.name}_rules.blood`.\nnamespace $pkg.${d.name}\n\n"
     let fields = index_fields(s, d)?
     if fields.len() > 0 {
         out.push("/// The columns of the index of this domain.\npriv fn index_fields() -> std.Vec<(str, str)> {\n    [${std.text.join(["(${quoted(n)}, ${quoted(k)})" for (n, k) in fields], ", ")}]\n}\n\n")
@@ -224,10 +224,26 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
         }
     }
     for m in methods_of(d, true) { if m.name == "export" || m.name == "seed" || m.name == "apply" || m.name == "plan" { layer.push("    ${w.signature(m)?} { rpcbin.not_made(\"${m.name}\")? }\n") } }
-    out.push("/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.\npub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {\n")
-    out.push(if fields.len() > 0 { "    if store.open<${word(all[0].name)}>()? {\n$opens    }\n}\n\n" } else { "    ()\n}\n\n" })
+    // The id of `_set` is made of the whole form of a row, so it is another one when the row is.
+    let shape = ""
+    let kinds: Vec<str> = []
+    for r in all { let kind = snake(r.name); kinds.push(quoted(kind)); for m in methods_of(d, true) { if m.name == "${kind}_set" { shape.push(id_of(s, d, m)) } } }
+    out.push("/// Opens the rows of this domain; called at the start. The index is filled when it has to be.\npub fn open_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {\n")
+    let index = if fields.len() > 0 { "store.Row.index_fields<${word(all[0].name)}>()" } else { "[]" }
+    out.push("    let d = store.Domain { name: ${quoted(d.name)}, oschema: $VERSION, shape: ${quoted(short(shape))}, kinds: [${std.text.join(kinds, ", ")}], fields: $index }\n")
+    out.push(if fields.len() > 0 { "    if store.open(d)? {\n$opens    }\n}\n\n" } else { "    let _ = store.open(d)?\n}\n\n" })
     out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock } {\n$layer}\n")
     .Some(out)
+}
+
+/// Eight bytes of BLAKE3 over `text`, as hex.
+priv fn short(text: str) -> str {
+    let h = std.hash.Blake3.new()
+    h.update(std.bytes.of_str(text))
+    let sum = h.finish()
+    let out = ""
+    for i in 0..8 { let b = sum[i].to_u64(); out.push("0123456789abcdef"[b / 16..b / 16 + 1]); out.push("0123456789abcdef"[b % 16..b % 16 + 1]) }
+    out
 }
 
 /// A first version of the rules of a domain: made once, and yours after that.

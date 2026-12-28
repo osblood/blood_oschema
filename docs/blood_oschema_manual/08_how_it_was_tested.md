@@ -44,8 +44,10 @@ The Blood server also did 54,000 real calls (`log_count` on an empty list) per s
 ## Run it
 
 ```bash
-blood check                 # everything compiles
-blood test                  # 15 tests
+make check                  # everything compiles
+make test                   # 22 tests
+make integration            # the planner under hero_proc
+make compat                 # Blood and Rust give the same
 blood run logs.main         # calls hero_proc and its own server, and compares
 blood run logs.main -- serve
 ```
@@ -55,6 +57,6 @@ blood run logs.main -- serve
 ## Not tested
 
 - days of work without a stop
-- real load, with a store behind it
+- a machine that loses its power
 - another machine than Linux on x86-64
 - two Heroes. Calls through the router were not tried, only the questions about sessions

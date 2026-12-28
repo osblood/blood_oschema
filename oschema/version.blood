@@ -1,0 +1,16 @@
+/// Which generator wrote a file, so that an old one never writes over what a newer one made.
+namespace oschema
+
+/// Raise this when the generator writes something else for the same schema. `version_tests.blood`
+/// fails when that is forgotten.
+pub const VERSION: u64 = 2
+
+/// The first line of every generated file.
+pub fn made_by() -> str { "/// oschema $VERSION" }
+
+/// The version that wrote this file: 0 when it is from before files said so, or is new.
+pub fn version_in(text: str) -> u64 {
+    if !text.starts_with("/// oschema ") { return 0 }
+    let end = text.find("\n") ?? text.len()
+    std.text.parse_u64(text["/// oschema ".len()..end].trim()) ?? 0
+}

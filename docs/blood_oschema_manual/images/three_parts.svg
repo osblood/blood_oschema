@@ -16,8 +16,8 @@
 <text x="485" y="124" text-anchor="middle" font-family="JetBrains Mono, Menlo, monospace" font-size="17" font-weight="700" fill="#1E293B">gen/</text>
 <text x="485" y="154" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">only declarations</text>
 <text x="485" y="176" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">written again each time</text>
-<text x="485" y="198" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">in the repo, so you can</text>
-<text x="485" y="220" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">read what changed</text>
+<text x="485" y="198" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">not in git: made from</text>
+<text x="485" y="220" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">the schemas by make</text>
 <path d="M 610 171 L 676 171" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
 <text x="643" y="160" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#2563EB">derive</text>
 <rect x="680" y="96" width="240" height="150" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>

@@ -17,14 +17,15 @@ priv fn domain_name(folder: str) -> str {
     std.text.lower(out)
 }
 
-pub fn load(dir: str, service: str) -> Schema needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
+/// `only`: the domains to take; none is all of them.
+pub fn load(dir: str, service: str, only: Vec<str>) -> Schema needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
     let s = Schema { service: service.clone() }
     let raw: Vec<Domain> = []
     let bare = schema_files(dir)?
     let folders: Vec<str> = []
     for e in std.sys.Fs.list(dir)? {
         let path = "$dir/${e.name}"
-        if std.sys.Fs.stat(path)?.kind is .Dir && schema_files(path)?.len() > 0 { folders.push(e.name.clone()) }
+        if std.sys.Fs.stat(path)?.kind is .Dir && schema_files(path)?.len() > 0 && (only.len() == 0 || only.contains(domain_name(e.name))) { folders.push(e.name.clone()) }
     }
     folders.sort_by() { a, b => std.text.cmp(a, b) }
     if bare.len() > 0 && folders.len() > 0 { fail Wrong { file: dir.clone(), line: 0, column: 0, what: "both `.oschema` files and folders with them: use one of the two" } }

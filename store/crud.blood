@@ -244,22 +244,53 @@ pub fn delete<T: Row>(sid: str) -> bool needs { sql.Db, Place } fails { rpcbin.F
     }
 }
 
-/// Opens the index of a domain. Call it once at the start for one type of each domain with `@index`
-/// fields; true: the index is new, so call `index_all` for every type of the domain.
-pub fn open<T: Row>() -> bool needs { sql.Db, Place } fails { rpcbin.Fault } {
-    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { open_index(Row.domain<T>(), Row.index_fields<T>())? } }? } catch { e => fail broken(e) }
+/// What the generator knows of a domain, for [[open]].
+pub struct Domain {
+    pub name: str,
+    /// The `oschema` that wrote this code, and one number for the form of all rows of the domain.
+    pub oschema: u64,
+    pub shape: str,
+    pub kinds: Vec<str>,
+    pub fields: Vec<(str, str)>,
 }
 
-priv fn index_rows<T: Row + Obin>() needs { sql.Db, Place } fails { sql.Error } {
+priv fn open_domain(d: Domain) -> bool needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault, sql.Error } {
+    let was = made_by(d.name)?
+    let mine = d.oschema.to_i64()
+    if was is .Some(w) && w.oschema > mine {
+        fail rpcbin.Fault { status: 1, code: -32603, text: "the rows of `${d.name}` were written by oschema ${w.oschema}, and this program is of oschema $mine: build it again with the newer one" }
+    }
+    let new = false
+    if d.fields.len() > 0 {
+        let other = was is .Some(w) && w.shape != d.shape
+        new = open_index(d.name, d.fields)?
+        if !new && (other || !index_is_whole(d.name, d.kinds)?) { empty_index(d.name)?; new = true }
+    }
+    if !(was is .Some(w) && w.oschema == mine && w.shape == d.shape) { set_made_by(d.name, mine, d.shape, std.sys.Clock.wall().ns / 1000000000)? }
+    new
+}
+
+/// Opens a domain; called once at the start. It refuses rows of a newer `oschema`. True: the index is
+/// empty, because it is new, or was of another form, or did not agree with the rows; so every type of
+/// the domain needs [[index_all]]. When that is broken off, the next start sees it and does it again.
+pub fn open(d: Domain) -> bool needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { open_domain(d)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail broken(e),
+    }
+}
+
+/// A row that cannot be read is named and left out: one broken row must not keep the others away.
+priv fn index_rows<T: Row + Obin>() needs { sql.Db, Place, std.sys.Stdio } fails { sql.Error } {
     for (sid, b) in rows_in(Row.kind<T>())? {
         try {
             let x: T = row_of<T>(b)?
             index_row(Row.domain<T>(), Row.index_fields<T>(), Row.kind<T>(), sid, Row.cells(x))?
-        } catch { rpcbin.Malformed { .. } => (), _ => ? }
+        } catch { rpcbin.Malformed { what } => std.sys.Stdio.eprintln("${Row.domain<T>()}: the ${Row.kind<T>()} $sid cannot be read, and is not in the index: $what"), _ => ? }
     }
 }
 
-pub fn index_all<T: Row + Obin>() needs { sql.Db, Place } fails { rpcbin.Fault } {
+pub fn index_all<T: Row + Obin>() needs { sql.Db, Place, std.sys.Stdio } fails { rpcbin.Fault } {
     try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { index_rows<T>()? } }? } catch { e => fail broken(e) }
 }
 
@@ -283,7 +314,7 @@ pub fn window(found: Vec<str>, offset: Option<u64>, limit: Option<u64>, last_fir
     let from = offset ?? 0
     let n = limit ?? most
     if n > most {
-        fail refused_as("limit: $n is over this verb's ceiling of $most; ask for less — the reply is not clipped to fit, because a caller cannot tell a clipped window from a short one", "{\"reason\":\"limit_too_large\",\"max\":$most}")
+        fail refused_as("limit: $n is over this verb's ceiling of $most; ask for less — the reply is not clipped to fit, because a caller cannot tell a clipped window from a short one", "{\"max\":$most,\"reason\":\"limit_too_large\"}")
     }
     let all = in_order(found)
     let total = all.len()
@@ -322,7 +353,7 @@ pub fn rows_of<T: Row + Obin>(sids: Vec<str>) -> Vec<T> needs { sql.Db, Place } 
 
 /// A filter on a field that is not in the index.
 pub fn not_indexed(verb: str, title: str, field: str) -> rpcbin.Fault {
-    refused_as("$verb: `$title.$field` is not @index — $title is stored by OSIS (hero_db + hero_indexer), which answers a filter only from hero_indexer, and hero_indexer holds the @index fields alone. Add @index to `$field` in the schema, or drop this filter", "{\"reason\":\"not_indexed\",\"field\":\"$field\"}")
+    refused_as("$verb: `$title.$field` is not @index — $title is stored by OSIS (hero_db + hero_indexer), which answers a filter only from hero_indexer, and hero_indexer holds the @index fields alone. Add @index to `$field` in the schema, or drop this filter", "{\"field\":\"$field\",\"reason\":\"not_indexed\"}")
 }
 
-pub fn too_many(verb: str) -> rpcbin.Fault { refused_as("$verb: more than $FIND_MOST rows match; narrow the filter — the search is bounded and there is no paging", "{\"reason\":\"too_many_matches\",\"max\":$FIND_MOST}") }
+pub fn too_many(verb: str) -> rpcbin.Fault { refused_as("$verb: more than $FIND_MOST rows match; narrow the filter — the search is bounded and there is no paging", "{\"max\":$FIND_MOST,\"reason\":\"too_many_matches\"}") }
