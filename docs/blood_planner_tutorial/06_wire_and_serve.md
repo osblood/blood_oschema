@@ -16,7 +16,7 @@ Forget one, and it does not build: the compiler names the one that is missing.
 ## 2. Open the store
 
 ```
-provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0) } {
+provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(CONTRACT, 0) } {
     store.make_tables()?
     planner.todo.open_rows()?
     run(server)
@@ -33,10 +33,14 @@ provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0) } {
 
 ## 4. Put it under hero_proc
 
-```bash
-hero_proc service add my_service
-hero_proc service add-job my_service server --exec "exec /path/to/my_service"
-hero_proc service start my_service
+The library `command_line` does it. First in `main`:
+
+```
+if command_line.standard(about(), args) is .Some(code) { return code }
 ```
 
-`make start` does this for the planner.
+Then the program has `--start`, `--stop`, `--status`, `--logs` and the others, and you only write `--server`. `make run` uses this for the planner.
+
+## 5. Keep little memory
+
+Copy `memory.blood`, and call `keep_little()` before the first task starts. Without it every thread keeps what a large call has used.

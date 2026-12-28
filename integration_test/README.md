@@ -25,15 +25,31 @@ Measured on 28 December 2026 on a machine that was busy with other work. Step 5 
 ## By hand
 
 ```bash
-make start    # as `test_hero_planner_blood`, beside a real hero_planner
-make status
+make start    # as `test_hero_planner_blood`, on a new file each time
 make logs
-make restart
 make stop     # stops it and takes it out of hero_proc
 ```
 
-In the root of the repo the same words work, always on the same file. Here each `make start` has a new one.
+`make run` in the root of the repo is something else: that installs the planner and starts it as `blood_planner`.
 The files are in `~/hero/var/test_hero_planner_blood/`; that folder may be emptied at any time.
+
+## Memory
+
+`make memory` starts the planner under hero_proc, gives it work, and looks after each step. When `../compatibility_test` was built, the Rust planner gets the same work. About a minute.
+
+| MB of its own | Blood | Rust |
+|---|---|---|
+| started | 4 | 5 |
+| after every step of the client | 19 | 15 |
+| after 4000 rows by 16 writers | 27 | 22 |
+| after 16,000 more | 39 | 30 |
+| after a call of 4 MB | 86 | refused |
+
+"Its own" is what cannot be read back from a file. hero_proc shows the total (RSS): 15 MB for Blood at the start and 51 MB after the 20,000 rows, 23 and 65 MB for Rust. Measured on 28 December 2026.
+
+The Rust planner here was built with a library from before large local calls were allowed.
+
+`planner/memory.blood` keeps this low. Without it each of the 44 threads kept what large calls had used: 467 MB after eight calls of 4 MB, where it is 71 MB now.
 
 ## What it does not show
 

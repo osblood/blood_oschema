@@ -3,8 +3,9 @@
 | Command | What it shows | Needs |
 |---|---|---|
 | `make test` | the parts: packing, parser, store, index, versions | nothing |
-| `make integration` | the service under hero_proc, many writers, a `kill -9` | hero_proc, hero_router |
-| `make compat` | Blood and Rust are the same | the same, and hero_planner in `~/hero/code` |
+| `make test-integration` | the service under hero_proc, many writers, a `kill -9` | hero_proc, hero_router |
+| `make test-compat` | Blood and Rust are the same | the same, and hero_planner in `~/hero/code` |
+| `make memory` | how much memory it uses, beside the Rust one | hero_proc, hero_router |
 
 ## The client is generated too
 

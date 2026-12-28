@@ -46,8 +46,8 @@ The Blood server also did 54,000 real calls (`log_count` on an empty list) per s
 ```bash
 make check                  # everything compiles
 make test                   # 22 tests
-make integration            # the planner under hero_proc
-make compat                 # Blood and Rust give the same
+make test-integration       # the planner under hero_proc
+make test-compat            # Blood and Rust give the same
 ```
 
 What is said here about `logs` was measured with the first service, which is no longer in the repo.

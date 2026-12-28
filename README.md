@@ -4,10 +4,10 @@ Makes a Hero service in the language Blood from its oschema. You write the metho
 the ids, the store, the client and the list of methods are generated. It speaks binary RPC only.
 
 ```bash
-make            # generate, check and build
-make test
-make start      # the planner in Blood, under hero_proc; also: stop restart status logs
-make help       # everything else
+make            # shows all it can do
+make check      # what must be good before a push
+make run        # the planner as blood_planner, under hero_proc; also: stop restart status logs
+make memory     # how much memory it uses
 ```
 
 It needs Blood 0.0.25 and `blood_lib` beside this repo. `make setup` installs what is missing.

@@ -2,8 +2,11 @@
 Package {
     name: "planner"
     entry: "planner.main"
+    // One C function: see memory.blood.
+    ffi: Ffi { symbols: ["mallopt"] }
     deps: [
         Dep { name: "rpcbin" },
+        Dep { name: "command_line" },
         Dep { name: "store", caps: [.Clock, .Fs, .Stdio] },
         Dep { name: "sql", source: .Blood, caps: [.Clock] },
         Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] },

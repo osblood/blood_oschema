@@ -1,10 +1,19 @@
-/// The planner as a service: its wiring, and its start and stop.
-///
-///     planner                    serves on its socket until it is told to stop
-///     planner NAME FILE          the same under another name, with another database
+/// The planner as a service: its wiring, and its server. The standard commands, such as `--start` and
+/// `--status`, are in the library `command_line`.
 namespace planner
 
-pub const NAME: str = "hero_planner"
+pub const NAME: str = "blood_planner"
+pub const VERSION: str = "0.1.0"
+priv const ABOUT: str = "Projects, boards, plans, money and time: hero_planner, written in Blood"
+/// Whose schemas these are. The rows have this name in the database, so the Rust planner can read the same file.
+pub const CONTRACT: str = "hero_planner"
+
+priv const OWN: str = "
+  --server NAME FILE   run the server here under another name, with another database: for tests
+"
+
+/// `COMMIT` is in `stamp.blood`, which `make` writes.
+priv fn about() -> command_line.About { command_line.About { name: NAME, version: VERSION, line: ABOUT, commit: COMMIT, own: OWN } }
 
 /// What runs for each call. A call that writes is one transaction: all of it, or nothing.
 priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { sql.Db, store.Place, std.sys.Clock } {
@@ -68,24 +77,40 @@ priv fn run(server: rpcbin.Server) -> u8
     code
 }
 
+/// `--server`: opens the rows and serves until it is told to stop.
+priv fn serve_as(name: str, file: str) -> u8
+    needs { std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+{
+    let server = rpcbin.Server { path: rpcbin.socket_of(name), router: rpcbin.router(), service: name.clone(), version: VERSION, commit: about().commit_bytes(), methods: rpc_methods(name) }
+    try {
+        provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(CONTRACT, 0) } {
+            store.make_tables()?
+            open_all()?
+            run(server)?
+        }
+    } catch {
+        rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("$file: $text"); 1 },
+        std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("$name: $kind"); 1 },
+        e => { std.sys.Stdio.eprintln("$file: $e"); 1 },
+    }
+}
+
+/// The usual database. Its folder is made when it is not there.
+priv fn usual_file() -> str needs { std.sys.Env, std.sys.Fs } {
+    let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
+    std.sys.Fs.make_dir_all(folder) ?? ()
+    "$folder/$NAME.sqlite"
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
-        let name = if args.len() > 0 { args[0].clone() } else { NAME }
-        let home = std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"
-        let file = if args.len() > 1 { args[1].clone() } else { "$home/osis/$NAME.sqlite" }
-        let server = rpcbin.Server { path: rpcbin.socket_of(name), router: rpcbin.router(), service: name, version: "0.1.0", methods: rpc_methods(name) }
-        try {
-            // The rows are those of `hero_planner`, whatever name this server runs under.
-            provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0) } {
-                store.make_tables()?
-                open_all()?
-                provide { std.sys.Signals.Live } { run(server)? }
-            }
-        } catch {
-            rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("$file: $text"); 1 },
-            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("$NAME: $kind"); 1 },
-            e => { std.sys.Stdio.eprintln("$file: $e"); 1 },
+        // First the standard commands: none of them makes a file.
+        if command_line.standard(about(), args) is .Some(code) { return code }
+        if args[0] != "--server" || args.len() == 2 || args.len() > 3 { return command_line.wrong_command(NAME) }
+        provide { Allocator } { keep_little() }
+        provide { std.sys.Signals.Live } {
+            if args.len() == 3 { serve_as(args[1], args[2]) } else { serve_as(NAME, usual_file()) }
         }
     }
 }

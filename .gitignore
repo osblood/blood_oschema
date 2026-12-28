@@ -63,3 +63,6 @@ Thumbs.db
 
 # The libraries: `make libs` brings them from ../blood_lib. lib.rev says which commit.
 /lib/
+
+# `make` writes the commit in it
+/planner/stamp.blood

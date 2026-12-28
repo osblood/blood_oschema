@@ -29,7 +29,7 @@ build: ## the Blood programs, the Rust client, and the real Rust planner as judg
 # `hero_planner` is the name of the real planner, so none may run on this Hero at the same time.
 define serve
 if [ -S $(SOCKETS)/$(RUST_NAME)/rpc_bin.sock ]; then echo "a hero_planner runs on this Hero: stop it first"; exit 1; fi
-$(BIN)/planner $(BLOOD_NAME) $(1) > $(OUT)/blood.log 2>&1 &
+$(BIN)/planner --server $(BLOOD_NAME) $(1) > $(OUT)/blood.log 2>&1 &
 echo $$! > $(OUT)/planner.pid
 $(RUST)/planner_judge $(2) > $(OUT)/rust.log 2>&1 &
 echo $$! > $(OUT)/planner_judge.pid

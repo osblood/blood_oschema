@@ -5,21 +5,21 @@ You need Blood 0.0.25 in `~/.local/blood`, and hero_proc and hero_router running
 ```bash
 lab repo pull blood_oschema
 cd ~/hero/code/blood_oschema
-make            # generate, check, build
-make start      # the planner, under hero_proc
+make            # shows all it can do
+make run        # build the planner, install it and start it under hero_proc
 make status
 make stop
 ```
 
-It runs as `test_hero_planner_blood`, on a socket and a file of its own. A real hero_planner beside it is not touched.
+It runs as `blood_planner`, on a socket and a file of its own. A real hero_planner beside it is not touched.
 
 ## Ask it something
 
-`compat` is a client in Blood that goes through every domain:
+`compat` is a client in Blood that goes through every domain. It leaves its test rows in the planner:
 
 ```bash
 make start
-target/bin/compat run test_hero_planner_blood | head
+target/bin/compat run blood_planner | head
 ```
 
 ## How long it takes

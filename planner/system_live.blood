@@ -26,7 +26,7 @@ pub layer SystemApi.Live: SystemApi needs { sql.Db, store.Place, std.sys.Clock, 
         rpcbin.Caller.who().require_admin()?
         planner.make_demo()?
     }
-    fn system_mcp_info() -> McpInfo fails { rpcbin.Fault } { McpInfo { r#service: planner.NAME, mcp_path: "/local/${planner.NAME}/mcp", domains: ["board", "code", "money", "plan", "project", "report", "resource", "share", "system", "todo", "track", "work"] } }
+    fn system_mcp_info() -> McpInfo fails { rpcbin.Fault } { McpInfo { r#service: planner.CONTRACT, mcp_path: "/local/${planner.CONTRACT}/mcp", domains: ["board", "code", "money", "plan", "project", "report", "resource", "share", "system", "todo", "track", "work"] } }
     fn system_whoami() -> Whoami fails { rpcbin.Fault } {
         let who = rpcbin.Caller.who()
         Whoami { key: if planner.person().len() > 0 { planner.person() } else { planner.peer() }, is_admin: who.box || who.admin }
