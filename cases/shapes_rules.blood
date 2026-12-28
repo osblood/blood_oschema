@@ -6,3 +6,4 @@
 namespace cases.shapes
 
 impl store.Rules for Note {}
+impl store.Rules for Gauge {}

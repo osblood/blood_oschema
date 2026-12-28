@@ -113,6 +113,15 @@ priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
         let v = "x.${word(f.name)}"
         checks.push(if f.optional && f.default is .None { "        if $v is .Some(o) { store.nonblank(${quoted(f.name)}, o)? }\n" } else { "        store.nonblank(${quoted(f.name)}, $v)?\n" })
     }
+    for f in fields {
+        if f.least == 0 { continue }
+        let v = "x.${word(f.name)}"
+        let list = s.nodes[s.behind(d, f.ty)] is Ty.List { .. }
+        let some = f.optional && f.default is .None
+        let from = if some { "o" } else { v.clone() }
+        let call = if list { "store.min_items(${quoted(f.name)}, $from.len(), ${f.least})?" } else { "store.min_length(${quoted(f.name)}, $from, ${f.least})?" }
+        checks.push(if some { "        if $v is .Some(o) { $call }\n" } else { "        $call\n" })
+    }
     let tidy = ""
     for f in fields {
         let v = "x.${word(f.name)}"

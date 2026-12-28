@@ -67,6 +67,15 @@ Note = {
   text:    str @translatable
 }
 
+# Gauge [rootobject]
+# The least a field must hold.
+Gauge = {
+  label:  str   @nonblank @min_length(3)
+  marks:  [str] @min_items(1)
+  code?:  str   @min_length(1)
+  zones?: [str] @min_items(2)
+}
+
 service CaseService {
   version: "1.0.0"
   description: "Every construct."

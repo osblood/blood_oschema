@@ -25,6 +25,15 @@ test "every id is the one of the Rust library" {
     let _ = expected.insert("cases/shapes/box_only", "e82b4a275230426b")
     let _ = expected.insert("cases/shapes/echo", "cd6063b66bbe25b4")
     let _ = expected.insert("cases/shapes/export", "6e6c1969b0650a78")
+    let _ = expected.insert("cases/shapes/gauge_get", "5360dfda7c2e75b9")
+    let _ = expected.insert("cases/shapes/gauge_set", "0d60cd3c4de3d6d5")
+    let _ = expected.insert("cases/shapes/gauge_delete", "fa5f34a742b2ff6e")
+    let _ = expected.insert("cases/shapes/gauge_list", "0ba1c0e7d0236bb7")
+    let _ = expected.insert("cases/shapes/gauge_list_full", "9a32b8b508b9315d")
+    let _ = expected.insert("cases/shapes/gauge_exists", "8abf5e0812111512")
+    let _ = expected.insert("cases/shapes/gauge_find", "d31493b3f431d20b")
+    let _ = expected.insert("cases/shapes/gauge_page", "87697a5854f3cb60")
+    let _ = expected.insert("cases/shapes/gauge_page_full", "3f88c442ded4fa3b")
     let _ = expected.insert("cases/shapes/note_delete", "16bb4e2aeec7035d")
     let _ = expected.insert("cases/shapes/note_exists", "27f4de86a56c4d44")
     let _ = expected.insert("cases/shapes/note_find", "409158dae5ff67f1")
@@ -116,4 +125,17 @@ test "a stream is narrowed by the name of its param" {
 
 test "words in JSON are the words of the schema" {
     assert std.json.encode(cases.money.Money { amount: 3, currency: .N2x }) == "{\"amount\":3,\"currency\":\"2x\"}"
+}
+
+priv fn why(g: shapes.Gauge) -> str { try { store.Row.check(g)?; "" } catch { rpcbin.Fault { text, .. } => text } }
+
+test "a stored row holds the least that the schema asks" {
+    let good = shapes.Gauge { label: "éèà", marks: [""] }
+    assert why(good) == ""
+    assert why(shapes.Gauge { label: "éèà", marks: ["a"], code: .Some("x"), zones: .Some(["a", "b"]) }) == ""
+    assert why(shapes.Gauge { label: "éè", marks: ["a"] }) == "label: needs at least 3 characters"
+    assert why(shapes.Gauge { label: "abc", marks: [] }) == "marks: needs at least 1 item"
+    assert why(shapes.Gauge { label: "abc", marks: ["a"], code: .Some("") }) == "code: needs at least 1 character"
+    assert why(shapes.Gauge { label: "abc", marks: ["a"], zones: .Some(["a"]) }) == "zones: needs at least 2 items"
+    assert why(shapes.Gauge { label: "", marks: [] }) == "label: cannot be blank"
 }

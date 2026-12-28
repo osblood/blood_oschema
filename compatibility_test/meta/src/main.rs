@@ -2,6 +2,8 @@
 //! and gets the same files and the same hash as when it packs that folder itself.
 //!
 //! `meta_test docs OSCHEMAS SERVICE FILE`: FILE is what `oschema docs` says; Rust makes the same documents, word for word.
+//!
+//! `meta_test ids SERVICE FILE`: the id of each method in FILE, as Rust makes it. For the list in `cases/cases_tests.blood`.
 use herolib_oschema::{intent, oschema};
 use herolib_rpc::meta;
 use serde_json::Value;
@@ -51,13 +53,24 @@ fn other(at: &str, a: &Value, b: &Value) -> Option<String> {
     }
 }
 
+/// The id of each method, as Rust makes it from the documents in FILE.
+fn ids(service: &str, file: &str) -> Result<String, String> {
+    let json = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    let api = herolib_rpc::ServiceApi::from_meta(service, &json).map_err(|e| e.to_string())?;
+    for m in api.methods() {
+        println!("{} {}", api.full_name(m), m.id.as_ref().iter().map(|b| format!("{b:02x}")).collect::<String>());
+    }
+    Ok(format!("{} methods", api.methods().len()))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let said = match args.as_slice() {
         ["program", file, dir] => program(file, dir),
         ["docs", root, service, file] => docs(root, service, file),
-        _ => Err("meta_test program FILE services/<name> | meta_test docs OSCHEMAS SERVICE FILE".into()),
+        ["ids", service, file] => ids(service, file),
+        _ => Err("meta_test program FILE services/<name> | meta_test docs OSCHEMAS SERVICE FILE | meta_test ids SERVICE FILE".into()),
     };
     match said {
         Ok(what) => println!("ok: {what}"),
