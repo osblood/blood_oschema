@@ -2,7 +2,7 @@
 
 **Yes: a Hero service can be written in Blood, and the oschema gives you everything except what the service does.** You write the methods. The types, the packing, the ids, the client and the list of methods come from the schema. The socket, the sessions and the live streams come from one library.
 
-We tried it with the domain `logs` of hero_proc. The result is a server that Hero's own Rust client cannot tell from a Rust one. That first service is no longer in the repo (it is in git, commit 2379966); the example is now the planner.
+We tried it with the domain `logs` of hero_proc. The result is a server that Hero's own Rust client cannot tell from a Rust one. That first service is no longer in the repo (it is in git, commit 2379966); the example is now the planner, in the repo `blood_planner`.
 
 ## What there is
 
@@ -11,7 +11,7 @@ We tried it with the domain `logs` of hero_proc. The result is a server that Her
 | `oschema_generator/` | the parser and the generator, written in Blood | 1,690 |
 | `lib/rpcbin/` | the shared library, from the repo `blood_lib`: packing, ids, server, client, sessions, live streams | 2,070 |
 | `lib/store/` | the rows of a service in SQLite, from `blood_lib` | |
-| `planner/` | the example service: hero_planner in Blood | 2,400 |
+| the repo `blood_planner` | the example service: hero_planner in Blood | 2,400 |
 | `cases/` | a schema with every construct, and the bytes that Rust makes of it | |
 
 ## What is proven

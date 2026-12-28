@@ -1,4 +1,0 @@
-# hero_planner.todo — shared enums
-
-# Task urgency level; default is "normal".
-TodoPriority = "low" | "normal" | "urgent"

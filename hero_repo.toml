@@ -8,8 +8,7 @@ forge_org   = "blood_code"
 forge_repo  = "blood_oschema"
 forge_repo_branch = "development"
 
-# The folders in services/ are the contracts of the Rust services, kept the same. Blood does not serve
-# them yet, so nothing is declared here.
+# services/hero_proc is a contract of a Rust service, to test the generator with. Blood does not serve it.
 services = []
 
 [[content]]
@@ -26,15 +25,6 @@ name         = "blood_oschema_manual"
 path         = "docs/blood_oschema_manual"
 display      = "Hero Services in Blood"
 description  = "How an oschema becomes a server in Blood: specs, research and what was measured."
-status       = "ok"
-content_type = "hero_doc"
-dependencies = []
-
-[[content]]
-name         = "blood_planner_tutorial"
-path         = "docs/blood_planner_tutorial"
-display      = "From OSchema to Server"
-description  = "The planner in Blood, step by step: what is generated, and what you write."
 status       = "ok"
 content_type = "hero_doc"
 dependencies = []

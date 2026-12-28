@@ -6,8 +6,7 @@ the ids, the store, the client and the list of methods are generated. It speaks 
 ```bash
 make            # shows all it can do
 make check      # what must be good before a push
-make run        # the planner as blood_planner, under hero_proc; also: stop restart status logs
-make memory     # how much memory it uses
+make test-compat   # Blood and Rust write the same OpenRPC documents
 ```
 
 It needs Blood 0.0.25 and `blood_lib` beside this repo. `make setup` installs what is missing.
@@ -16,23 +15,23 @@ It needs Blood 0.0.25 and `blood_lib` beside this repo. `make setup` installs wh
 |---|---|
 | `oschema_generator` | the parser of `.oschema`, and the generator |
 | `lib` | not in git: `rpcbin` and `store`, brought from `../blood_lib` by `make libs`. Change them there, never here. `lib.rev` says which commit |
-| `planner` | **the example**: the service hero_planner in Blood |
 | `cases` | a schema with every construct, and the bytes that Rust makes of it |
-| `services` | the contracts of hero_proc and hero_planner, copied from their repos: copy them again, do not edit them |
-| [compatibility_test](compatibility_test/README.md) | Blood and Rust, each way round: the same answers, the same file |
-| [integration_test](integration_test/README.md) | the server under hero_proc, with many writers and a `kill -9` |
+| `services` | the contract of hero_proc, to test with: copy it again from its repo, do not edit it |
+| [compatibility_test](compatibility_test/README.md) | Blood and Rust write the same OpenRPC documents |
 
 `gen/` is not in git. `make gen` writes it, after it has built the generator.
 
-All of `services/hero_planner` is also in the program: schemas, happs and intents, in the same form as in Rust.
-`blood_planner --meta` shows the files, and hero_router asks the service itself what it can do. `oschema docs`
-writes the OpenRPC documents and `oschema meta` packs; the rest is in `rpcbin/meta.blood` of `blood_lib`.
+`oschema docs` writes the OpenRPC documents, and `oschema meta` packs all of `services/<name>/` into a program:
+schemas, happs and intents, in the same form as in Rust. The rest is in `rpcbin/meta.blood` of `blood_lib`.
+
+**The example is [blood_planner](https://forge.ourworld.tf/blood_code/blood_planner):** the service hero_planner in
+Blood, with the tutorial, the comparison with Rust, and the test under hero_proc.
 
 ## The books
 
 | | |
 |---|---|
-| [From OSchema to Server](docs/blood_planner_tutorial/01_what_you_get.md) | the tutorial: the planner, step by step |
+| [From OSchema to Server](https://forge.ourworld.tf/blood_code/blood_planner/src/branch/development/docs/blood_planner_tutorial/01_what_you_get.md) | the tutorial, in blood_planner |
 | [Hero Services in Blood](docs/blood_oschema_manual/01_the_answer.md) | why it is made like this, and what was measured |
 
 `make books` builds both. This is research: no Hero runs on it.

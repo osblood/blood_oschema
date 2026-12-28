@@ -14,8 +14,6 @@ gen/
 # Rust, only used as an outside judge
 *.rs.bk
 *.pdb
-# A copy that `make` takes from hero_planner
-/compatibility_test/judge/hero_repo.toml
 .cargo/config.toml
 
 # What lab writes: build reports and locks, often with paths of another machine
@@ -63,6 +61,3 @@ Thumbs.db
 
 # The libraries: `make libs` brings them from ../blood_lib. lib.rev says which commit.
 /lib/
-
-# `make` writes the commit in it
-/planner/stamp.blood
