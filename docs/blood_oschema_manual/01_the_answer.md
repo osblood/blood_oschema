@@ -9,8 +9,8 @@ We tried it with the domain `logs` of hero_proc. The result is a server that Her
 | Folder | What it is | Lines |
 |---|---|---|
 | `oschema_generator/` | the parser and the generator, written in Blood | 1,690 |
-| `lib/rpcbin/` | the shared library: packing, ids, server, client, sessions, live streams | 2,070 |
-| `lib/store/` | the rows of a service in SQLite | |
+| `lib/rpcbin/` | the shared library, from the repo `blood_lib`: packing, ids, server, client, sessions, live streams | 2,070 |
+| `lib/store/` | the rows of a service in SQLite, from `blood_lib` | |
 | `planner/` | the example service: hero_planner in Blood | 2,400 |
 | `cases/` | a schema with every construct, and the bytes that Rust makes of it | |
 

@@ -1,9 +1,0 @@
-/// The smallest program with the standard command line, for its test.
-Package {
-    name: "command_line_demo"
-    entry: "command_line_demo.main"
-    deps: [
-        Dep { name: "rpcbin", source: .Path { path: "../../lib/rpcbin" } },
-        Dep { name: "command_line", source: .Path { path: "../../lib/command_line" } },
-    ]
-}

@@ -1,6 +1,6 @@
 # The Store
 
-**The rows are in one SQLite file, in the same form as the Rust library writes.** You never see SQL: all of it is in one file of the library, `lib/store/table.blood`.
+**The rows are in one SQLite file, in the same form as the Rust library writes.** You never see SQL: all of it is in one file of the library, `lib/store/table.blood` of the repo `blood_lib`.
 
 ## Which SQLite
 

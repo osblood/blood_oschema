@@ -60,3 +60,6 @@ Thumbs.db
 *.bak
 *.orig
 *.rej
+
+# The libraries: `make libs` brings them from ../blood_lib. lib.rev says which commit.
+/lib/
