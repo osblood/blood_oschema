@@ -8,7 +8,7 @@ PLANNER := services/hero_planner/oschemas hero_planner planner planner
 CASES := cases/oschemas cases cases cases
 MODE ?= --dev
 
-.PHONY: all help generator gen gen-check check lint test build start stop restart status logs compat integration books
+.PHONY: all help generator gen gen-check check lint test build start stop restart status logs compat command-line integration books
 all: check build ## generate, check and build everything
 
 help: ## this list
@@ -52,7 +52,12 @@ start stop restart status logs: ## the Blood planner under hero_proc (build it f
 compat: ## Blood and Rust, both ways: see compatibility_test/README.md
 	@$(MAKE) --no-print-directory -C compatibility_test
 
-integration: ## a full test of the server under hero_proc: see integration_test/README.md
+command-line: ## the standard command line with a real program: under hero_proc and in screen
+	@mkdir -p $(BIN)
+	@blood build $(MODE) command_line_demo.main -o $(BIN)/command_line_demo
+	@integration_test/command_line/run.sh
+
+integration: command-line ## a full test of the server under hero_proc: see integration_test/README.md
 	@$(MAKE) --no-print-directory -C integration_test
 
 books: ## the manuals, into ~/Downloads
