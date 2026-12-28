@@ -10,6 +10,8 @@
 include lib.mk
 
 export PATH := $(HOME)/.local/blood:$(PATH)
+# With $(BLOOD), its full path: the make of macOS (3.81) looks for a plain name in the PATH it began with.
+BLOOD   ?= $(HOME)/.local/blood/blood
 BIN     := target/bin
 CASES   := cases/oschemas cases cases cases
 FILTER ?=
@@ -36,7 +38,7 @@ generator: libs ## The generator, from its source
 	@$(BLOOD_LIB)/scripts/mirror.py oschema_generator $(ALONE)/oschema_generator lib/rpcbin $(ALONE)/lib/rpcbin
 	@printf 'Workspace {\n    toolchain: "0.0.25"\n    members: ["lib/rpcbin", "oschema_generator"]\n}\n' > $(ALONE)/workspace.new
 	@cmp -s $(ALONE)/workspace.new $(ALONE)/workspace.blood || { cp $(ALONE)/workspace.new $(ALONE)/workspace.blood; cd $(ALONE) && blood pkg lock > /dev/null; }
-	@cd $(ALONE) && blood build $(MODE) oschema.main -o ../../$(BIN)/oschema
+	@cd $(ALONE) && $(BLOOD) build $(MODE) oschema.main -o ../../$(BIN)/oschema
 
 gen: generator ## Write gen/ of the cases from their schemas
 	@$(BIN)/oschema gen $(CASES)
@@ -52,13 +54,13 @@ gen-check: generator ## Fails when gen/ or lib/ is not what it was made from
 	@$(MAKE) --no-print-directory libs-check
 
 lint: gen ## What the linter says of our own code: style, it stops nothing
-	@blood lint 2>&1 | grep -E "lint\[" | grep -vE "^(lib/|.*/gen/)" || true
+	@$(BLOOD) lint 2>&1 | grep -E "lint\[" | grep -vE "^(lib/|.*/gen/)" || true
 
 check: gen gen-check test ## What must be good before a push
-	@blood check
+	@$(BLOOD) check
 
 test: gen ## Unit tests: they need no running service
-	@blood test $(if $(FILTER),-k "$(FILTER)")
+	@$(BLOOD) test $(if $(FILTER),-k "$(FILTER)")
 
 test-compat: gen ## Blood and Rust write the same OpenRPC documents. With a real service: blood_planner
 	@$(MAKE) --no-print-directory -C compatibility_test
