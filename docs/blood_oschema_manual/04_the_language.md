@@ -54,7 +54,9 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 
 | | |
 |---|---|
-| **`@nonblank`, `@min_length`, `@min_items`, `@unique`, `@ref`** | checked at each write by the store. On a type that is not stored your method must do it |
+| **`@nonblank`, `@unique`, `@ref`** | checked at each write by the store. On a type that is not stored your method must do it |
+| **`@min_length`, `@min_items`** | only told to callers, in the OpenRPC document. No row is refused for it, as in Rust |
+| **`ocur`, `olocation`** | the store keeps the currency code in small letters and refuses a wrong one; a place is kept to six decimals, and `(0,0,0)` when it cannot be read |
 | **`@index`** | a column in the index of the store; without it a filter on the field is refused |
 
 ## Not there yet

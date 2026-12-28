@@ -93,6 +93,12 @@ priv fn listed(mut out: str, head: str, parts: Vec<str>) {
     out.push("        ]\n    }\n")
 }
 
+priv fn tidied(ty: str, field: str, v: str, list: bool) -> str {
+    let one = if list { "m" } else { v.clone() }
+    let made = if ty == "ocur" { "store.money(${quoted(field)}, $one)?" } else { "store.place($one)" }
+    if list { "[$made for m in $v]" } else { made }
+}
+
 /// `impl store.Row for Card`.
 priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
     let Ty.Object { fields } = s.nodes[r.ty].clone() else { return "" }
@@ -103,14 +109,20 @@ priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
     out.push("    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {\n        x.sid = .Some(sid.clone())\n        x.created_at = .Some(made_at.clone())\n        x.updated_at = .Some(now.clone())\n    }\n")
     let checks = ""
     for f in fields {
+        if !f.nonblank { continue }
         let v = "x.${word(f.name)}"
-        let calls = ""
-        let from = if f.optional && f.default is .None { "o" } else { v.clone() }
-        if f.nonblank { calls.push("store.nonblank(${quoted(f.name)}, $from)?; ") }
-        if f.least > 0 { calls.push("store.at_least(${quoted(f.name)}, $from.len(), ${f.least})?; ") }
-        if calls.len() == 0 { continue }
-        checks.push(if from == "o" { "        if $v is .Some(o) { ${calls.trim_end()[0..calls.trim_end().len() - 1]} }\n" } else { "        ${calls.trim_end()[0..calls.trim_end().len() - 1]}\n" })
+        checks.push(if f.optional && f.default is .None { "        if $v is .Some(o) { store.nonblank(${quoted(f.name)}, o)? }\n" } else { "        store.nonblank(${quoted(f.name)}, $v)?\n" })
     }
+    let tidy = ""
+    for f in fields {
+        let v = "x.${word(f.name)}"
+        let at = s.behind(d, f.ty)
+        let list = if s.nodes[at] is Ty.List { of } { at = s.behind(d, of); true } else { false }
+        let Ty.Prim { name } = s.nodes[at].clone() else { continue }
+        if name != "ocur" && name != "olocation" { continue }
+        tidy.push(if f.optional && f.default is .None { "        if $v is .Some(o) { $v = .Some(${tidied(name, f.name, "o", list)}) }\n" } else { "        $v = ${tidied(name, f.name, v, list)}\n" })
+    }
+    if tidy.len() > 0 { out.push("    fn tidy(mut x: Self) fails { rpcbin.Fault } {\n$tidy    }\n") }
     if checks.len() > 0 { out.push("    fn check(x: Self) fails { rpcbin.Fault } {\n$checks    }\n") }
     if index_fields(s, d)?.len() > 0 { out.push("    fn index_fields() -> std.Vec<(str, str)> { index_fields() }\n") }
     let cells: Vec<str> = []
