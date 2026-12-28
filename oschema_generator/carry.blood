@@ -97,9 +97,12 @@ priv fn commit_of(hex: str) -> Vec<u8> {
 
 /// `home` is `services/<name>`. Writes the four files in `<dir>/gen`.
 priv fn carry(s: Schema, home: str, dir: str, pkg: str, commit: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rpcbin.BadMeta } {
+    let id = commit_of(commit)
+    // A script that forgets the commit would give the name of a domain here.
+    if commit.len() > 0 && id.len() != 20 && id.len() != 32 { fail rpcbin.BadMeta { what: "`$commit` is no commit: give all of it in hex, or \"\" when something is not committed" } }
     let files = rpcbin.read_meta(home)?
     let hash = rpcbin.meta_hash(files)
-    let inside = rpcbin.embed_meta(commit_of(commit), hash, rpcbin.pack_meta(files)?)
+    let inside = rpcbin.embed_meta(id, hash, rpcbin.pack_meta(files)?)
     let docs = all_docs(s, "$home/oschemas")?
     let api = std.compress.zstd.compress(std.bytes.of_str(docs))
     std.sys.Fs.make_dir_all("$dir/gen")?
