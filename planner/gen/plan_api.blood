@@ -1,0 +1,634 @@
+/// Written by `oschema` from the schema of `plan`. Do not edit: it is written again.
+// 458404bba287a47c link_add
+// 01d0eb387e130fa7 item_remove
+// ed280db75a886efe deliverable_get
+// e5e70c23acc2270f deliverable_set
+// ebedf8b0b4f84b50 deliverable_delete
+// a45380a384f780c7 deliverable_list
+// c126fd0355193f38 deliverable_list_full
+// 58199a86fba0d319 deliverable_exists
+// 36396b3a13f437f6 deliverable_find
+// eb828ad1c3220946 deliverable_page
+// 57be669db9eb1ddb deliverable_page_full
+// aec8a576b110fc28 link_get
+// 0c1e8b3a17e8c757 link_set
+// ea3df48d0e12c2c6 link_delete
+// 5196e7ceb008e2eb link_list
+// 556340bcbd337c34 link_list_full
+// 28852adae4fec8b0 link_exists
+// a4d5292a0c9c09f8 link_find
+// aab46b61b4cd7dfa link_page
+// 6a76c7480a02ebb3 link_page_full
+// d4b926b2ba04bf2e milestone_get
+// fd3549a697c51af0 milestone_set
+// 1250cf7b8e682902 milestone_delete
+// ff12615688c9f525 milestone_list
+// 0b0c50fce8f014fb milestone_list_full
+// e8a7359f705865d1 milestone_exists
+// d680e919d2ca6257 milestone_find
+// 78c85e47576d4277 milestone_page
+// 0d9922b6ce8e24d2 milestone_page_full
+// dcc1f813c8b8e7c8 note_get
+// dfd4c675cd7fc8bb note_set
+// c6459a65f61a44e8 note_delete
+// 352d3765005ae57b note_list
+// 7a9d153df0a10dcb note_list_full
+// ca5b10d342c17e0a note_exists
+// cc96dbf79e0b6e4c note_find
+// f0a1796de60641d1 note_page
+// f7cff66b75c8bf60 note_page_full
+// 781ddb9fdfcb388c requirement_get
+// 20f532c8bdbdd534 requirement_set
+// 62318601906924de requirement_delete
+// 346d00c7100a6296 requirement_list
+// c20d40ed6c429704 requirement_list_full
+// 7fcde171bfd7b672 requirement_exists
+// 7de6b163f0c5ebfa requirement_find
+// dca315d3b4eeb6f8 requirement_page
+// 897b8dec2490e167 requirement_page_full
+// 7be65c130f84e581 swot_get
+// 5000572e7af4c5e6 swot_set
+// c3d1785930672db2 swot_delete
+// 9ef454c1956b13f9 swot_list
+// ab43ae00dfddc14f swot_list_full
+// 721c807bfa03623b swot_exists
+// f8f4d0ebd2674ace swot_find
+// 4426859aaf3b3622 swot_page
+// 648e873b57dd8821 swot_page_full
+// 6890609499a15a38 export
+// eef6fc10f7bcdb75 seed
+// c9d0bc7adbb0044f apply
+// 6d9b13b75d7c0a13 plan
+namespace planner.plan
+
+/// hero_planner.plan — the method chain: SWOT, milestones, requirements, deliverables, links
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum SwotKind {
+    Strength,
+    Weakness,
+    Opportunity,
+    Threat,
+}
+
+/// none=not decided; build_on/exploit for strengths and opportunities
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum SwotResponse {
+    None,
+    Mitigate,
+    Accept,
+    Avoid,
+    Transfer,
+    BuildOn,
+    Exploit,
+}
+
+/// open=needs response, handled=response active, closed=resolved or obsolete
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum SwotState {
+    Open,
+    Handled,
+    Closed,
+}
+
+/// release=software ship, launch=public go-live, gate=go/no-go review, event=fixed date, deadline=external cutoff
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MilestoneKind {
+    Release,
+    Launch,
+    Gate,
+    Event,
+    Deadline,
+}
+
+/// late / at risk are signals, never states
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum WorkState {
+    Planned,
+    InProgress,
+    Done,
+    Cancelled,
+}
+
+/// MoSCoW scale: must=required, should=important, could=nice to have, wont=deferred
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Priority {
+    Must,
+    Should,
+    Could,
+    Wont,
+}
+
+/// open=unmet, met=all criteria accepted, dropped=removed from scope
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum RequirementState {
+    Open,
+    Met,
+    Dropped,
+}
+
+/// read from the other end: proved_by, driven_by, addresses, needed_by, meets, delivered_by, cards, booked_on
+/// uses: any item -> a member or resource it depends on (a booking says how much)
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Rel {
+    Proves,
+    Drives,
+    AddressedBy,
+    Needs,
+    MetBy,
+    ShipsIn,
+    About,
+    Uses,
+    Related,
+}
+
+/// Single acceptance check on a requirement.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Criterion {
+    pub text: str = "",
+    pub accepted: bool = false,
+    /// member sid; ""=not yet
+    pub accepted_by: str = "",
+    pub accepted_at: std.Option<rpcbin.Time> = .None,
+}
+
+/// A strength, weakness, opportunity or threat; weaknesses and threats are the risk register.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Swot {
+    pub project_sid: str,
+    /// S1, W2, O1, T4
+    pub code: str = "",
+    pub kind: SwotKind,
+    pub title: str,
+    pub description: str = "",
+    /// 1-4; 0=n/a
+    pub impact: u8 = 0,
+    /// 1-4; 0=n/a
+    pub likelihood: u8 = 0,
+    pub response: SwotResponse = .None,
+    pub response_note: str = "",
+    /// member; ""=none
+    pub owner_sid: str = "",
+    pub review_by: std.Option<rpcbin.Time> = .None,
+    pub state: SwotState = .Open,
+    pub position: u32 = 0,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A point in time where something must be true: a release, launch, gate, event or deadline.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Milestone {
+    pub project_sid: str,
+    pub code: str = "",
+    pub title: str,
+    pub description: str = "",
+    pub kind: MilestoneKind = .Release,
+    pub target_date: std.Option<rpcbin.Time> = .None,
+    /// ""=none
+    pub owner_sid: str = "",
+    /// project currency
+    pub budget: std.Option<f64> = .None,
+    pub state: WorkState = .Planned,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// One thing that must be true to reach a milestone; met by deliverables or resources.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Requirement {
+    pub project_sid: str,
+    pub code: str = "",
+    pub title: str,
+    pub description: str = "",
+    /// open: function, quality, legal, business, people, place, other
+    pub kind: str = "function",
+    pub priority: Priority = .Should,
+    pub criteria: std.Vec<Criterion> = [],
+    /// ?=earliest target of the milestones that need it
+    pub due: std.Option<rpcbin.Time> = .None,
+    pub owner_sid: str,
+    pub state: RequirementState = .Open,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Something handed over: a release, document, website, contract, service; code ones are built in Foundry.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Deliverable {
+    pub project_sid: str,
+    pub code: str = "",
+    pub title: str,
+    pub description: str = "",
+    /// open: release, document, website, contract, service, event, other
+    pub kind: str = "release",
+    pub version: str = "",
+    pub start: std.Option<rpcbin.Time> = .None,
+    pub due: std.Option<rpcbin.Time> = .None,
+    pub owner_sid: str,
+    /// progress for deliverables that are not code
+    pub checklist: std.Vec<planner.project.CheckItem> = [],
+    pub state: WorkState = .Planned,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A typed relation between two items of one project, shown from both ends.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Link {
+    pub project_sid: str,
+    pub from_kind: planner.project.ItemKind,
+    pub from_sid: str,
+    pub rel: Rel,
+    pub to_kind: planner.project.ItemKind,
+    pub to_sid: str,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A short note on an item; discussion itself goes to Communicator.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Note {
+    pub project_sid: str,
+    pub item_kind: planner.project.ItemKind,
+    pub item_sid: str,
+    /// member
+    pub author_sid: str,
+    pub body: str,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// hero_planner.plan — custom RPCs
+@derive(rpcbin.Wire, std.Json)
+pub struct LinkAddReq {
+    pub project_sid: str,
+    pub r#from: planner.project.ItemRef,
+    pub rel: Rel,
+    pub to: planner.project.ItemRef,
+}
+
+/// Which `Deliverable` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct DeliverableFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub code: std.Option<rpcbin.TextFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.TextFilter> = .None,
+    pub version: std.Option<rpcbin.TextFilter> = .None,
+    pub owner_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+}
+
+/// One window of `Deliverable` rows.
+@derive(rpcbin.Wire)
+pub struct DeliverablePageReq {
+    pub filter: std.Option<DeliverableFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Deliverable` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct DeliverablePageResult {
+    pub items: std.Vec<Deliverable> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Link` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct LinkFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub from_kind: std.Option<rpcbin.WordFilter> = .None,
+    pub from_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub rel: std.Option<rpcbin.WordFilter> = .None,
+    pub to_kind: std.Option<rpcbin.WordFilter> = .None,
+    pub to_sid: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Link` rows.
+@derive(rpcbin.Wire)
+pub struct LinkPageReq {
+    pub filter: std.Option<LinkFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Link` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct LinkPageResult {
+    pub items: std.Vec<Link> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Milestone` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct MilestoneFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub code: std.Option<rpcbin.TextFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.WordFilter> = .None,
+    pub owner_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub budget: std.Option<rpcbin.NumFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+}
+
+/// One window of `Milestone` rows.
+@derive(rpcbin.Wire)
+pub struct MilestonePageReq {
+    pub filter: std.Option<MilestoneFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Milestone` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct MilestonePageResult {
+    pub items: std.Vec<Milestone> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Note` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct NoteFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub item_kind: std.Option<rpcbin.WordFilter> = .None,
+    pub item_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub author_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub body: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Note` rows.
+@derive(rpcbin.Wire)
+pub struct NotePageReq {
+    pub filter: std.Option<NoteFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Note` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct NotePageResult {
+    pub items: std.Vec<Note> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Requirement` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct RequirementFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub code: std.Option<rpcbin.TextFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.TextFilter> = .None,
+    pub priority: std.Option<rpcbin.WordFilter> = .None,
+    pub owner_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+}
+
+/// One window of `Requirement` rows.
+@derive(rpcbin.Wire)
+pub struct RequirementPageReq {
+    pub filter: std.Option<RequirementFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Requirement` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct RequirementPageResult {
+    pub items: std.Vec<Requirement> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Swot` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct SwotFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub code: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.WordFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub impact: std.Option<rpcbin.NumFilter> = .None,
+    pub likelihood: std.Option<rpcbin.NumFilter> = .None,
+    pub response: std.Option<rpcbin.WordFilter> = .None,
+    pub response_note: std.Option<rpcbin.TextFilter> = .None,
+    pub owner_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+    pub position: std.Option<rpcbin.NumFilter> = .None,
+}
+
+/// One window of `Swot` rows.
+@derive(rpcbin.Wire)
+pub struct SwotPageReq {
+    pub filter: std.Option<SwotFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Swot` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct SwotPageResult {
+    pub items: std.Vec<Swot> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// One window of sids.
+@derive(rpcbin.Wire, std.Json)
+pub struct SidPage {
+    pub sids: std.Vec<str> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// The order a window is cut in.
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum PageOrder {
+    SidAsc,
+    SidDesc,
+}
+
+/// The method chain of a project: SWOT, milestones, requirements, deliverables, their typed links and notes.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "plan")
+pub service PlanApi {
+    /// idempotent: the same link twice returns the first
+    fn link_add(req: LinkAddReq) -> Link fails { rpcbin.Fault }
+    /// deletes any item with its links, notes, bookings, code links; returns rows deleted
+    fn item_remove(item: planner.project.ItemRef) -> u32 fails { rpcbin.Fault }
+}
+
+/// The methods of the stored types. `PlanRows.Stored` does them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "plan")
+pub service PlanRows {
+    /// One `Deliverable`.
+    fn deliverable_get(sid: str) -> Deliverable fails { rpcbin.Fault }
+    /// Makes a `Deliverable`, or changes the one with this sid. Gives its sid.
+    fn deliverable_set(data: Deliverable) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn deliverable_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Deliverable`.
+    fn deliverable_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Deliverable`, whole.
+    fn deliverable_list_full() -> std.Vec<Deliverable> fails { rpcbin.Fault }
+    /// Whether this `Deliverable` is there.
+    fn deliverable_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn deliverable_find(params: std.Option<DeliverableFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn deliverable_page(req: std.Option<DeliverablePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn deliverable_page_full(req: std.Option<DeliverablePageReq>) -> DeliverablePageResult fails { rpcbin.Fault }
+    /// One `Link`.
+    fn link_get(sid: str) -> Link fails { rpcbin.Fault }
+    /// Makes a `Link`, or changes the one with this sid. Gives its sid.
+    fn link_set(data: Link) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn link_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Link`.
+    fn link_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Link`, whole.
+    fn link_list_full() -> std.Vec<Link> fails { rpcbin.Fault }
+    /// Whether this `Link` is there.
+    fn link_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn link_find(params: std.Option<LinkFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn link_page(req: std.Option<LinkPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn link_page_full(req: std.Option<LinkPageReq>) -> LinkPageResult fails { rpcbin.Fault }
+    /// One `Milestone`.
+    fn milestone_get(sid: str) -> Milestone fails { rpcbin.Fault }
+    /// Makes a `Milestone`, or changes the one with this sid. Gives its sid.
+    fn milestone_set(data: Milestone) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn milestone_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Milestone`.
+    fn milestone_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Milestone`, whole.
+    fn milestone_list_full() -> std.Vec<Milestone> fails { rpcbin.Fault }
+    /// Whether this `Milestone` is there.
+    fn milestone_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn milestone_find(params: std.Option<MilestoneFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn milestone_page(req: std.Option<MilestonePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn milestone_page_full(req: std.Option<MilestonePageReq>) -> MilestonePageResult fails { rpcbin.Fault }
+    /// One `Note`.
+    fn note_get(sid: str) -> Note fails { rpcbin.Fault }
+    /// Makes a `Note`, or changes the one with this sid. Gives its sid.
+    fn note_set(data: Note) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn note_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Note`.
+    fn note_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Note`, whole.
+    fn note_list_full() -> std.Vec<Note> fails { rpcbin.Fault }
+    /// Whether this `Note` is there.
+    fn note_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn note_find(params: std.Option<NoteFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn note_page(req: std.Option<NotePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn note_page_full(req: std.Option<NotePageReq>) -> NotePageResult fails { rpcbin.Fault }
+    /// One `Requirement`.
+    fn requirement_get(sid: str) -> Requirement fails { rpcbin.Fault }
+    /// Makes a `Requirement`, or changes the one with this sid. Gives its sid.
+    fn requirement_set(data: Requirement) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn requirement_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Requirement`.
+    fn requirement_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Requirement`, whole.
+    fn requirement_list_full() -> std.Vec<Requirement> fails { rpcbin.Fault }
+    /// Whether this `Requirement` is there.
+    fn requirement_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn requirement_find(params: std.Option<RequirementFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn requirement_page(req: std.Option<RequirementPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn requirement_page_full(req: std.Option<RequirementPageReq>) -> RequirementPageResult fails { rpcbin.Fault }
+    /// One `Swot`.
+    fn swot_get(sid: str) -> Swot fails { rpcbin.Fault }
+    /// Makes a `Swot`, or changes the one with this sid. Gives its sid.
+    fn swot_set(data: Swot) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn swot_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Swot`.
+    fn swot_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Swot`, whole.
+    fn swot_list_full() -> std.Vec<Swot> fails { rpcbin.Fault }
+    /// Whether this `Swot` is there.
+    fn swot_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn swot_find(params: std.Option<SwotFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn swot_page(req: std.Option<SwotPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn swot_page_full(req: std.Option<SwotPageReq>) -> SwotPageResult fails { rpcbin.Fault }
+    /// Writes every row to `<dir>/<Type>/<sid>.otoml`.
+    fn export(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Reads the rows of `<dir>`, and sets each.
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Makes the store the same as `<dir>`, and changes only what differs.
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault }
+    /// What `apply` would change. Nothing is written.
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault }
+}

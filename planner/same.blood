@@ -1,0 +1,61 @@
+/// Reads every row of a store that Rust wrote, writes it again, and compares the bytes.
+namespace planner.same
+
+priv fn same<T: store.Row + store.Obin>() -> (u64, u64) needs { sql.Db, store.Place, std.sys.Stdio } fails { sql.Error } {
+    let (good, bad) = (0u64, 0u64)
+    for (sid, b) in store.rows_in(store.Row.kind<T>())? {
+        try {
+            let x: T = store.row_of<T>(b)?
+            if store.row_bytes(x) == store.unpacked(b)? { good += 1 } else {
+                bad += 1
+                std.sys.Stdio.eprintln("${store.Row.kind<T>()} $sid: other bytes")
+            }
+        } catch { rpcbin.Malformed { what } => { bad += 1; std.sys.Stdio.eprintln("${store.Row.kind<T>()} $sid: $what") } }
+    }
+    (good, bad)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let path = std.os.args()[0].clone()
+        try {
+            provide { sql.sqlite.Open(path, readers: 2) } {
+                provide { store.Place.Is("hero_planner", 0) } {
+                    let (good, bad) = (0u64, 0u64)
+                    for (g, b) in [
+                        same<planner.board.Board>()?,
+                        same<planner.board.Card>()?,
+                        same<planner.code.CodeLink>()?,
+                        same<planner.money.CostCenter>()?,
+                        same<planner.money.CurrencyRate>()?,
+                        same<planner.money.Entry>()?,
+                        same<planner.money.RevenueCenter>()?,
+                        same<planner.plan.Deliverable>()?,
+                        same<planner.plan.Link>()?,
+                        same<planner.plan.Milestone>()?,
+                        same<planner.plan.Note>()?,
+                        same<planner.plan.Requirement>()?,
+                        same<planner.plan.Swot>()?,
+                        same<planner.project.Beneficiary>()?,
+                        same<planner.project.Decision>()?,
+                        same<planner.project.FocusSession>()?,
+                        same<planner.project.Measure>()?,
+                        same<planner.project.Member>()?,
+                        same<planner.project.Project>()?,
+                        same<planner.resource.Booking>()?,
+                        same<planner.resource.Resource>()?,
+                        same<planner.share.PendingChange>()?,
+                        same<planner.share.Share>()?,
+                        same<planner.share.ShareChange>()?,
+                        same<planner.share.ShareHeld>()?,
+                        same<planner.share.ShareRefusal>()?,
+                        same<planner.share.SharedCopy>()?,
+                        same<planner.todo.Todo>()?,
+                        same<planner.todo.TodoList>()?,
+                    ] { good += g; bad += b }
+                    std.sys.Stdio.eprintln("$good rows have the same bytes, $bad do not")
+                }
+            }
+        } catch { e => std.sys.Stdio.eprintln("the store: $e") }
+    }
+}

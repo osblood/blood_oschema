@@ -1,0 +1,6 @@
+/// A schema with every construct of the language, and the bytes and ids that Hero's Rust library
+/// makes of it.
+Package {
+    name: "cases"
+    deps: [Dep { name: "rpcbin" }]
+}

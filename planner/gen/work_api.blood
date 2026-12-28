@@ -1,0 +1,26 @@
+/// Written by `oschema` from the schema of `work`. Do not edit: it is written again.
+// a21329e4e284eab8 work_mine
+namespace planner.work
+
+/// One open item owned by the caller, in any project.
+@derive(rpcbin.Wire, std.Json)
+pub struct MyItem {
+    pub project_sid: str,
+    pub project_name: str = "",
+    pub item: planner.project.ItemRef,
+    pub code: str = "",
+    pub title: str = "",
+    pub due: std.Option<rpcbin.Time> = .None,
+    /// status word: planned | open | on track | late | at risk | gap
+    pub label: str = "",
+    /// its project is a copy that may be out of date (behind or joining)
+    pub stale: bool = false,
+}
+
+/// The caller's own work across every project: what is assigned to them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "work")
+pub service WorkApi {
+    /// the caller's open milestones, requirements, deliverables and cards in every project but templates, closed ones and copies no longer shared
+    fn work_mine() -> std.Vec<MyItem> fails { rpcbin.Fault }
+}

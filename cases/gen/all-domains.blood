@@ -1,0 +1,26 @@
+/// Written by `oschema`: the domains of this service as one list. Do not edit.
+namespace cases
+
+/// The methods under the name the service runs under.
+pub fn rpc_methods(service: str) -> std.Vec<rpcbin.Method> {
+    let all: std.Vec<rpcbin.Method> = []
+    for m in cases.shapes.ShapesApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in cases.shapes.ShapesRows.Rpc.methods(service) { all.push(m.clone()) }
+    all
+}
+
+pub fn rpc_dispatch(index: u64, who: rpcbin.SessionInfo, params: std.Vec<u8>) -> std.Vec<u8>
+    needs { cases.shapes.ShapesApi, cases.shapes.ShapesRows } fails { rpcbin.Fault, rpcbin.Malformed }
+{
+    if index < 8 { return cases.shapes.ShapesApi.Rpc.dispatch(index, who, params)? }
+    if index < 22 { return cases.shapes.ShapesRows.Rpc.dispatch(index - 8, who, params)? }
+    rpcbin.no_method()?
+}
+
+pub fn rpc_follow(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow
+    needs { cases.shapes.ShapesApi, cases.shapes.ShapesRows } fails { rpcbin.Fault, rpcbin.Malformed }
+{
+    if index < 8 { return cases.shapes.ShapesApi.Rpc.follow(index, who, query)? }
+    if index < 22 { return cases.shapes.ShapesRows.Rpc.follow(index - 8, who, query)? }
+    rpcbin.no_stream()?
+}

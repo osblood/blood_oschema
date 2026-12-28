@@ -1,0 +1,221 @@
+/// What the domain `logs` does. This file is yours: `oschema` made it once, and never writes it again.
+///
+/// The rules are those of hero_proc, so a client gets the same answer from both.
+namespace logs.logs
+
+/// A line as it is kept: where it stands (`web.pool.17`), and what a reader gets of it.
+pub struct Line { pub path: str, pub e: LogEntry }
+
+/// The most lines of one answer.
+priv const MOST: u64 = 10000
+
+priv fn wrong(text: str) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32602, text: text.clone() } }
+
+priv fn rank(l: LogLevel) -> u8 { match l { .Debug => 0, .Info => 1, .Notice => 2, .Warning => 3, .Critical => 4, .Error => 5 } }
+
+/// `My-Service!` is `my_service`.
+priv fn name_fix(s: str) -> str {
+    let out = ""
+    let low = std.text.lower(s)
+    for c in low.chars() {
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { out.push_char(c) } else if out.len() > 0 && !out.ends_with("_") { out.push("_") }
+    }
+    if out.ends_with("_") { out[0..out.len() - 1].clone() } else { out }
+}
+
+/// Each part made clean, and the empty ones left out. A `*` at the end says nothing: a source
+/// always stands for all that is below it.
+priv fn path_of(src: str) -> str {
+    let end = src.len()
+    while end > 0 && src.byte(end - 1) == '*' { end -= 1 }
+    while end > 0 && src.byte(end - 1) == '.' { end -= 1 }
+    let whole = src[0..end].clone()
+    std.text.join([p.clone() for p in [name_fix(x) for x in whole.split(".")] if p.len() > 0], ".")
+}
+
+priv fn below(path: str, top: str) -> bool { top.len() == 0 || path == top || path.starts_with("$top.") }
+
+priv fn job_number(sid: str) -> u64 fails { rpcbin.Fault } {
+    if rpcbin.number_of(sid) is .Some(n) { n } else { fail wrong("invalid sid: \"$sid\"") }
+}
+
+/// The line as hero_proc keeps it: the first part of the source is where it comes from, and a number
+/// at its end is a job.
+priv fn line_of(e: LogEntry) -> Line needs { std.sys.Clock } fails { rpcbin.Fault } {
+    let job: u64 = if e.job_sid.len() > 0 { job_number(e.job_sid)? } else { 0 }
+    let parts = if job > 0 { "${name_fix(e.src)}.$job".split(".") } else { path_of(e.src).split(".") }
+    if parts.len() > 3 { parts = [parts[0].clone(), parts[1].clone(), std.text.join([parts[i].clone() for i in 2..parts.len()], "_")] }
+    let path = std.text.join(parts, ".")
+    let rest = [parts[i].clone() for i in 1..parts.len()]
+    let last: u64 = if rest.len() > 0 { std.text.parse_u64(rest[rest.len() - 1]) ?? 0 } else { 0 }
+    if last > 0 {
+        job = last
+        rest = [rest[i].clone() for i in 0..rest.len() - 1]
+    }
+    let level = rank(e.level)
+    let out = e.clone()
+    out.src = std.text.join(rest, ".")
+    out.loglevel = .Some(level)
+    out.error = e.error || level >= 4 || e.tags.contains("error:1")
+    out.tags = [t.clone() for t in [clean_tag(x) for x in e.tags] if t.len() > 0 && t != "error:1"]
+    out.job_sid = if job > 0 { rpcbin.sid_of(job) } else { "" }
+    out.content = one_line(e.content)
+    if e.epoch.secs == 0 { out.epoch = rpcbin.Time { secs: std.sys.Clock.wall().ns / 1000000000 } }
+    Line { path, e: out }
+}
+
+priv fn clean_tag(s: str) -> str {
+    let out = ""
+    for c in s.chars() { if !std.text.is_whitespace(c) && c != ',' { out.push_char(c) } }
+    out
+}
+
+priv fn one_line(s: str) -> str {
+    let out = s.clone()
+    for (from, to) in [("\t", " "), ("\r\n", "[BR]"), ("\r", "[BR]"), ("\n", "[BR]")] { out = std.text.replace(out, from, to) }
+    out
+}
+
+/// `web` and `web_*` are the service `web`.
+priv fn of_service(path: str, service: str) -> bool {
+    let first = path[0..path.find(".") ?? path.len()].clone()
+    first == service || first.starts_with("${service}_")
+}
+
+priv fn given(x: Option<str>) -> str { (x ?? "").trim().clone() }
+
+priv fn passes(l: Line, f: LogFilter) -> bool {
+    let e = l.e
+    if f.service is .Some(x) && x.len() > 0 && !of_service(l.path, x) { return false }
+    if f.src is .Some(x) && !below(l.path, path_of(x)) { return false }
+    if given(f.contains).len() > 0 && !std.text.lower(e.content).contains(std.text.lower(given(f.contains))) { return false }
+    if (f.error_only ?? false) && !e.error { return false }
+    if f.epoch_from is .Some(x) && e.epoch.secs < x.secs { return false }
+    if f.epoch_to is .Some(x) && e.epoch.secs > x.secs { return false }
+    if f.job_sids is .Some(x) && x.len() > 0 && !x.contains(e.job_sid) { return false }
+    if f.tags is .Some(x) { for t in x { if !e.tags.contains(t) { return false } } }
+    let level = rank(e.level)
+    let most = if f.level_max is .Some(x) { rank(x) } else { f.loglevel_max ?? 255 }
+    let least = if f.level_min is .Some(x) { rank(x) } else { f.loglevel_min ?? 0 }
+    level >= least && level <= most
+}
+
+/// Every line that passes: the newest second first, and within a second as they came.
+priv fn hits(all: std.sync.Mutex<Vec<Line>>, f: LogFilter) -> Vec<LogEntry> fails { rpcbin.Fault } {
+    for sid in f.job_sids ?? [] { let _ = job_number(sid)? }
+    let out = all.with { mut list => [l.e.clone() for l in list if passes(l, f)] }
+    out.sort_by() { a, b => b.epoch.secs.cmp(a.epoch.secs) }
+    out
+}
+
+priv fn find(all: std.sync.Mutex<Vec<Line>>, f: LogFilter) -> Vec<LogEntry> fails { rpcbin.Fault } {
+    let found = hits(all, f)?
+    let from = (f.offset ?? 0).to_u64()
+    let most = (f.limit ?? 1000).to_u64()
+    if most == 0 || most > MOST { most = MOST }
+    [found[i].clone() for i in 0..found.len() if i >= from && i - from < most]
+}
+
+/// Who follows everything, a service or a job gets the new entry.
+priv fn tell(l: Line) needs { rpcbin.Live } {
+    let e = l.e
+    let json = std.json.encode(e)
+    rpcbin.Live.publish("all", "log.entry", json)
+    rpcbin.Live.publish("service/${l.path[0..l.path.find(".") ?? l.path.len()]}", "log.entry", json)
+    if e.job_sid.len() > 0 {
+        rpcbin.Live.publish("job/${e.job_sid}", "log.entry", json)
+        rpcbin.Live.publish("lines/${e.job_sid}", "log.line", json)
+        // The last line of a job: its streams end.
+        if e.tags.contains("done") {
+            rpcbin.Live.finish("lines/${e.job_sid}", "log.done", "{\"job_sid\":${std.json.encode(e.job_sid)}}")
+            rpcbin.Live.finish("job/${e.job_sid}", "log.done", "{\"job_sid\":${std.json.encode(e.job_sid)}}")
+        }
+    }
+}
+
+priv fn keep(all: std.sync.Mutex<Vec<Line>>, l: Line) needs { rpcbin.Live } {
+    all.with { mut list => list.push(l.clone()) }
+    tell(l)
+}
+
+priv fn paths(all: std.sync.Mutex<Vec<Line>>, top: str) -> Vec<str> {
+    let seen: Map<str, bool> = Map.new()
+    all.with { mut list => for l in list { if below(l.path, top) { let _ = seen.insert(l.path.clone(), true) } } }
+    let out = [k.clone() for k in seen.keys_view()]
+    out.sort()
+    out
+}
+
+/// What a delete cannot narrow by: it takes whole sources, and then it must not take more than asked.
+priv fn refuse(f: LogFilter) fails { rpcbin.Fault } {
+    let cannot = [name.clone() for (name, has) in [
+        ("epoch_from", f.epoch_from is .Some(_)),
+        ("level_min", f.level_min is .Some(_) || f.loglevel_min is .Some(_)),
+        ("level_max", f.level_max is .Some(_) || f.loglevel_max is .Some(_)),
+        ("tags", (f.tags ?? []).len() > 0),
+        ("error_only", f.error_only ?? false),
+        ("contains", given(f.contains).len() > 0),
+        ("offset", (f.offset ?? 0) > 0),
+    ] if has]
+    if cannot.len() > 0 {
+        fail wrong("log_delete cannot narrow by ${std.text.join(cannot, ", ")}: it deletes whole sources (src, service, job_sids), optionally only up to epoch_to; leave ${if cannot.len() == 1 { "it" } else { "them" }} out")
+    }
+    if path_of(f.src ?? "").len() == 0 && (f.service ?? "").len() == 0 && (f.job_sids ?? []).len() == 0 && f.epoch_to is .None {
+        fail wrong("log_delete requires at least one of src, service, job_sids or epoch_to")
+    }
+}
+
+pub layer LogsApi.Memory(all: std.sync.Mutex<Vec<Line>>): LogsApi needs { rpcbin.Caller, rpcbin.Live, std.sys.Clock } {
+    fn log_find(filter: LogFilter) -> std.Vec<LogEntry> fails { rpcbin.Fault } { find(all, filter)? }
+    fn log_find_content(filter: LogFilter) -> std.Vec<str> fails { rpcbin.Fault } { [e.content.clone() for e in find(all, filter)?] }
+    fn log_tail(filter: LogFilter) -> std.Vec<str> fails { rpcbin.Fault } {
+        let lines = find(all, filter)?
+        lines.sort_by() { a, b => a.epoch.secs.cmp(b.epoch.secs) }
+        [e.content.clone() for e in lines]
+    }
+    fn log_insert(entry: LogEntry) -> str fails { rpcbin.Fault } {
+        let l = line_of(entry)?
+        if entry.src.len() == 0 { fail wrong("missing 'src' on log entry") }
+        keep(all, l)
+        entry.job_sid.clone()
+    }
+    fn log_insert_batch(entries: std.Vec<LogEntry>) -> std.Vec<str> fails { rpcbin.Fault } {
+        let lines = [line_of(e)? for e in entries if e.src.len() > 0]
+        for l in lines { keep(all, l) }
+        [e.job_sid.clone() for e in entries]
+    }
+    fn log_count(filter: LogFilter) -> u64 fails { rpcbin.Fault } { hits(all, filter)?.len() }
+    fn log_sources(force_refresh: bool) -> std.Vec<str> { paths(all, "") }
+    fn log_sources_children(prefix: str) -> std.Vec<str> {
+        let depth = if prefix.len() == 0 { 0 } else { prefix.split(".").len() }
+        let out: Vec<str> = []
+        for p in paths(all, prefix) {
+            let parts = p.split(".")
+            if parts.len() <= depth { continue }
+            let child = std.text.join([parts[i].clone() for i in 0..=depth], ".")
+            if !out.contains(child) { out.push(child) }
+        }
+        out
+    }
+    fn log_delete(filter: LogFilter) -> u32 fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        refuse(filter)?
+        for sid in filter.job_sids ?? [] { let _ = job_number(sid)? }
+        all.with { mut list =>
+            let before = list.len()
+            list = [l.clone() for l in list if !passes(l, filter)]
+            (before - list.len()).to_u32()
+        }
+    }
+    fn log_stream_job(job_sid: str) -> rpcbin.Follow fails { rpcbin.Fault } {
+        let _ = job_number(job_sid)?
+        rpcbin.Follow { topic: "lines/$job_sid" }
+    }
+    fn log_stream(req: LogStreamArgs) -> rpcbin.Follow fails { rpcbin.Fault } {
+        let service = (req.service ?? "").clone()
+        let job = (req.job ?? "").clone()
+        if job.len() > 0 { let _ = job_number(job)? }
+        if service.len() > 0 && job.len() > 0 { fail wrong("log_stream takes a service or a job, not both") }
+        rpcbin.Follow { topic: if job.len() > 0 { "job/$job" } else if service.len() > 0 { "service/$service" } else { "all" } }
+    }
+}

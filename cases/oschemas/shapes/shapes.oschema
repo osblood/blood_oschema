@@ -1,0 +1,82 @@
+This text is prose: { it is "not" read.
+# ===SCHEMA===
+# cases.shapes: every construct of the language that has a form on the wire
+
+Level = "low" | "in-progress" | "HIGH"
+
+Bad = { why: str }
+Worse = {
+  why:   str
+  level: Level
+}
+
+# Holds itself in a list and in a field.
+Tree = {
+  name:   str
+  kids:   [Tree]
+  first?: Tree
+}
+
+Numbers = {
+  a: i8
+  b: i16
+  c: i32
+  d: i64
+  e: u8
+  f: u16
+  g: u32
+  h: u64
+  x: f32
+  y: f64
+}
+
+Everything = {
+  type:     str = "plain"     # a word of Blood as a name
+  level?:   Level = "low"     # there on the wire: it has a default
+  port:     u16 = 8080
+  ratio:    f64 = 0.5
+  raw:      obin
+  at:       otime
+  price:    ocur
+  where?:   oaddress
+  spot?:    olocation
+  who:      sid
+  counts:   {str: i32}
+  prices:   {str: shared_price}
+  total:    money:Money
+  inner:    { a: str b?: bool }
+  state:    "on" | "off"
+  matrix:   [[u8]]
+  maybe?:   [str]
+  flag?:    bool
+  tree:     Tree
+}
+shared_price = {
+  net:  money:Money
+  vat?: f32
+}
+
+# Note [rootobject]
+# A stored thing.
+Note = {
+  title:   str @nonblank @search @index
+  level:   Level
+  stars:   u8
+  open:    bool
+  tags:    [str]
+  text:    str @translatable
+}
+
+service CaseService {
+  version: "1.0.0"
+  description: "Every construct."
+
+  echo(it: Everything) -> Everything
+  numbers(it: Numbers) -> Numbers
+  tree(it: Tree) -> Tree error: Bad | Worse @readonly   # fails when it has no name
+  open_door() -> str @auth(public)
+  box_only(name?: str) @auth(trusted)
+  admin_only() -> bool @auth("cases.admin")
+  pair(it: str)       -> (u32, str)
+  watch(level: Level) @sse(emits = ["case.tick", "case.done"], done = "case.done")
+}

@@ -1,0 +1,318 @@
+/// Written by `oschema` from the schema of `money`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `money_rules.blood`.
+namespace planner.money
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("project_sid", "str"), ("code", "str"), ("kind", "str"), ("state", "str"), ("center_sid", "str"), ("for_sid", "str"), ("booking_sid", "str")]
+}
+
+impl store.Row for CostCenter {
+    fn domain() -> str { "money" }
+    fn kind() -> str { "cost_center" }
+    fn title() -> str { "CostCenter" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "owner_sid", domain: "project", kind: "member", title: "Member", sids: [x.owner_sid.clone()] },
+        ]
+    }
+}
+
+priv fn cost_center_kept(x: CostCenter, f: CostCenterFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn cost_center_looked_up(f: CostCenterFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn cost_center_found(verb: str, given: std.Option<CostCenterFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? CostCenterFindParams {}
+    if f.name is .Some(_) { fail store.not_indexed(verb, "CostCenter", "name") }
+    if f.description is .Some(_) { fail store.not_indexed(verb, "CostCenter", "description") }
+    if f.kind is .Some(_) { fail store.not_indexed(verb, "CostCenter", "kind") }
+    if f.owner_sid is .Some(_) { fail store.not_indexed(verb, "CostCenter", "owner_sid") }
+    if f.budget is .Some(_) { fail store.not_indexed(verb, "CostCenter", "budget") }
+    if f.currency is .Some(_) { fail store.not_indexed(verb, "CostCenter", "currency") }
+    let every = f.project_sid is .None && f.name is .None && f.description is .None && f.kind is .None && f.owner_sid is .None && f.budget is .None && f.currency is .None
+    store.matching<CostCenter>(verb, every, cost_center_looked_up(f)) { x => cost_center_kept(x, f) }?
+}
+
+impl store.Row for CurrencyRate {
+    fn domain() -> str { "money" }
+    fn kind() -> str { "currency_rate" }
+    fn title() -> str { "CurrencyRate" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("code", x.code)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("code", x.code),
+        ]
+    }
+    fn only(x: Self) -> std.Vec<store.Only> {
+        [
+            store.Only { field: "code", value: store.word_cell("code", x.code), fold: true, within: [store.word_cell("project_sid", x.project_sid)] },
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn currency_rate_kept(x: CurrencyRate, f: CurrencyRateFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.code is .Some(q) && !(q.passes(x.code)) { return false }
+    true
+}
+
+priv fn currency_rate_looked_up(f: CurrencyRateFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.code is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("code", v)) }
+    out
+}
+
+priv fn currency_rate_found(verb: str, given: std.Option<CurrencyRateFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? CurrencyRateFindParams {}
+    if f.name is .Some(_) { fail store.not_indexed(verb, "CurrencyRate", "name") }
+    if f.rate is .Some(_) { fail store.not_indexed(verb, "CurrencyRate", "rate") }
+    let every = f.project_sid is .None && f.code is .None && f.name is .None && f.rate is .None
+    store.matching<CurrencyRate>(verb, every, currency_rate_looked_up(f)) { x => currency_rate_kept(x, f) }?
+}
+
+impl store.Row for Entry {
+    fn domain() -> str { "money" }
+    fn kind() -> str { "entry" }
+    fn title() -> str { "Entry" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("title", x.title)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("kind", store.word(x.kind)),
+            store.word_cell("state", store.word(x.state)),
+            store.word_cell("center_sid", x.center_sid),
+            store.word_cell("for_sid", x.for_sid),
+            store.word_cell("booking_sid", x.booking_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "booking_sid", domain: "resource", kind: "booking", title: "Booking", sids: [x.booking_sid.clone()] },
+        ]
+    }
+}
+
+priv fn entry_kept(x: Entry, f: EntryFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.kind is .Some(q) && !(q.passes(store.word(x.kind))) { return false }
+    if f.state is .Some(q) && !(q.passes(store.word(x.state))) { return false }
+    if f.center_sid is .Some(q) && !(q.passes(x.center_sid)) { return false }
+    if f.for_sid is .Some(q) && !(q.passes(x.for_sid)) { return false }
+    if f.booking_sid is .Some(q) && !(q.passes(x.booking_sid)) { return false }
+    true
+}
+
+priv fn entry_looked_up(f: EntryFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.kind is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("kind", v)) }
+    if f.state is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("state", v)) }
+    if f.center_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("center_sid", v)) }
+    if f.for_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("for_sid", v)) }
+    if f.booking_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("booking_sid", v)) }
+    out
+}
+
+priv fn entry_found(verb: str, given: std.Option<EntryFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? EntryFindParams {}
+    if f.title is .Some(_) { fail store.not_indexed(verb, "Entry", "title") }
+    if f.amount is .Some(_) { fail store.not_indexed(verb, "Entry", "amount") }
+    if f.currency is .Some(_) { fail store.not_indexed(verb, "Entry", "currency") }
+    if f.for_kind is .Some(_) { fail store.not_indexed(verb, "Entry", "for_kind") }
+    if f.resource_sid is .Some(_) { fail store.not_indexed(verb, "Entry", "resource_sid") }
+    if f.source is .Some(_) { fail store.not_indexed(verb, "Entry", "source") }
+    if f.reference is .Some(_) { fail store.not_indexed(verb, "Entry", "reference") }
+    if f.note is .Some(_) { fail store.not_indexed(verb, "Entry", "note") }
+    let every = f.project_sid is .None && f.title is .None && f.kind is .None && f.state is .None && f.amount is .None && f.currency is .None && f.center_sid is .None && f.for_kind is .None && f.for_sid is .None && f.resource_sid is .None && f.source is .None && f.booking_sid is .None && f.reference is .None && f.note is .None
+    store.matching<Entry>(verb, every, entry_looked_up(f)) { x => entry_kept(x, f) }?
+}
+
+impl store.Row for RevenueCenter {
+    fn domain() -> str { "money" }
+    fn kind() -> str { "revenue_center" }
+    fn title() -> str { "RevenueCenter" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "owner_sid", domain: "project", kind: "member", title: "Member", sids: [x.owner_sid.clone()] },
+        ]
+    }
+}
+
+priv fn revenue_center_kept(x: RevenueCenter, f: RevenueCenterFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn revenue_center_looked_up(f: RevenueCenterFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn revenue_center_found(verb: str, given: std.Option<RevenueCenterFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? RevenueCenterFindParams {}
+    if f.name is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "name") }
+    if f.description is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "description") }
+    if f.kind is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "kind") }
+    if f.owner_sid is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "owner_sid") }
+    if f.expected is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "expected") }
+    if f.currency is .Some(_) { fail store.not_indexed(verb, "RevenueCenter", "currency") }
+    let every = f.project_sid is .None && f.name is .None && f.description is .None && f.kind is .None && f.owner_sid is .None && f.expected is .None && f.currency is .None
+    store.matching<RevenueCenter>(verb, every, revenue_center_looked_up(f)) { x => revenue_center_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<CostCenter>()? {
+        store.index_all<CostCenter>()?
+        store.index_all<CurrencyRate>()?
+        store.index_all<Entry>()?
+        store.index_all<RevenueCenter>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer MoneyRows.Stored: MoneyRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn cost_center_get(sid: str) -> CostCenter fails { rpcbin.Fault } { store.get<CostCenter>(sid)? }
+    fn cost_center_set(data: CostCenter) -> str fails { rpcbin.Fault } { store.set<CostCenter>(data)? }
+    fn cost_center_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<CostCenter>(sid)? }
+    fn cost_center_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<CostCenter>()? }
+    fn cost_center_list_full() -> std.Vec<CostCenter> fails { rpcbin.Fault } { store.all<CostCenter>()? }
+    fn cost_center_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<CostCenter>(sid)? }
+    fn cost_center_find(params: std.Option<CostCenterFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { cost_center_found("find", params)? }
+    fn cost_center_page(req: std.Option<CostCenterPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? CostCenterPageReq {}
+        let w = store.window(cost_center_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn cost_center_page_full(req: std.Option<CostCenterPageReq>) -> CostCenterPageResult fails { rpcbin.Fault } {
+        let r = req ?? CostCenterPageReq {}
+        let w = store.window(cost_center_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        CostCenterPageResult { items: store.rows_of<CostCenter>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn currency_rate_get(sid: str) -> CurrencyRate fails { rpcbin.Fault } { store.get<CurrencyRate>(sid)? }
+    fn currency_rate_set(data: CurrencyRate) -> str fails { rpcbin.Fault } { store.set<CurrencyRate>(data)? }
+    fn currency_rate_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<CurrencyRate>(sid)? }
+    fn currency_rate_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<CurrencyRate>()? }
+    fn currency_rate_list_full() -> std.Vec<CurrencyRate> fails { rpcbin.Fault } { store.all<CurrencyRate>()? }
+    fn currency_rate_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<CurrencyRate>(sid)? }
+    fn currency_rate_find(params: std.Option<CurrencyRateFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { currency_rate_found("find", params)? }
+    fn currency_rate_page(req: std.Option<CurrencyRatePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? CurrencyRatePageReq {}
+        let w = store.window(currency_rate_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn currency_rate_page_full(req: std.Option<CurrencyRatePageReq>) -> CurrencyRatePageResult fails { rpcbin.Fault } {
+        let r = req ?? CurrencyRatePageReq {}
+        let w = store.window(currency_rate_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        CurrencyRatePageResult { items: store.rows_of<CurrencyRate>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn entry_get(sid: str) -> Entry fails { rpcbin.Fault } { store.get<Entry>(sid)? }
+    fn entry_set(data: Entry) -> str fails { rpcbin.Fault } { store.set<Entry>(data)? }
+    fn entry_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Entry>(sid)? }
+    fn entry_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Entry>()? }
+    fn entry_list_full() -> std.Vec<Entry> fails { rpcbin.Fault } { store.all<Entry>()? }
+    fn entry_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Entry>(sid)? }
+    fn entry_find(params: std.Option<EntryFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { entry_found("find", params)? }
+    fn entry_page(req: std.Option<EntryPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? EntryPageReq {}
+        let w = store.window(entry_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn entry_page_full(req: std.Option<EntryPageReq>) -> EntryPageResult fails { rpcbin.Fault } {
+        let r = req ?? EntryPageReq {}
+        let w = store.window(entry_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        EntryPageResult { items: store.rows_of<Entry>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn revenue_center_get(sid: str) -> RevenueCenter fails { rpcbin.Fault } { store.get<RevenueCenter>(sid)? }
+    fn revenue_center_set(data: RevenueCenter) -> str fails { rpcbin.Fault } { store.set<RevenueCenter>(data)? }
+    fn revenue_center_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<RevenueCenter>(sid)? }
+    fn revenue_center_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<RevenueCenter>()? }
+    fn revenue_center_list_full() -> std.Vec<RevenueCenter> fails { rpcbin.Fault } { store.all<RevenueCenter>()? }
+    fn revenue_center_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<RevenueCenter>(sid)? }
+    fn revenue_center_find(params: std.Option<RevenueCenterFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { revenue_center_found("find", params)? }
+    fn revenue_center_page(req: std.Option<RevenueCenterPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? RevenueCenterPageReq {}
+        let w = store.window(revenue_center_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn revenue_center_page_full(req: std.Option<RevenueCenterPageReq>) -> RevenueCenterPageResult fails { rpcbin.Fault } {
+        let r = req ?? RevenueCenterPageReq {}
+        let w = store.window(revenue_center_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        RevenueCenterPageResult { items: store.rows_of<RevenueCenter>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

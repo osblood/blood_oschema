@@ -1,0 +1,382 @@
+/// Blood declarations of a schema. Only what the schema says is written: the packed form, the ids,
+/// the dispatch and the client are made from them by the derivers of `rpcbin`.
+namespace oschema
+
+pub struct Writer {
+    priv s: view Schema,
+    priv d: view Domain,
+    /// The Blood package: domain `logs` is the namespace `<pkg>.logs`.
+    priv pkg: str,
+    priv out: str = "",
+    /// The nodes that stand in a stored row.
+    priv kept: Vec<bool> = [],
+    /// Types that stand inside another one, and get a name here.
+    priv later: Vec<(str, u64)> = [],
+}
+
+/// The words of Blood itself: `r#` makes a name of one.
+priv const KEYWORDS: Vec<str> = [
+    "_", "all", "as", "assert", "break", "buf", "bundle", "catch", "const", "continue", "copy", "default", "defer",
+    "dyn", "else", "ensures", "enum", "errdefer", "extern", "fail", "fails", "false", "fn", "for", "fork", "from",
+    "if", "impl", "in", "is", "layer", "let", "linear", "loop", "match", "move", "mut", "namespace", "needs",
+    "priv", "prop", "provide", "pub", "quote", "race", "race_ok", "recur", "region", "requires", "return", "scope",
+    "self", "Self", "service", "shareable", "simd", "String", "struct", "Substring", "test", "trait", "true",
+    "try", "type", "view", "where", "while", "with_timeout",
+]
+
+pub fn word(name: str) -> str { if KEYWORDS.contains(name) { "r#$name" } else { name.clone() } }
+
+pub fn quoted(s: str) -> str {
+    let out = s.clone()
+    for (from, to) in [("\\", "\\\\"), ("\"", "\\\""), ("\n", "\\n"), ("\t", "\\t"), ("\r", "\\r"), ("$$", "$$$$")] { out = std.text.replace(out, from, to) }
+    "\"$out\""
+}
+
+priv fn is_marker(s: str) -> bool { s == "rootobject" || s == "translatable" || s == "embeddable" }
+
+/// The words of `doc` that say something: no markers, no lines drawn with signs.
+priv fn doc_lines(doc: Vec<str>, name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in doc {
+        let text = ""
+        let from: u64 = 0
+        let i: u64 = 0
+        while i < line.len() {
+            if line.byte(i) == '[' {
+                let end = std.text.find_from(line, "]", i) ?? 0
+                if end > i && is_marker(std.text.lower(line[i + 1..end].trim())) {
+                    text.push(line[from..i])
+                    from = end + 1
+                    i = end
+                }
+            }
+            i += 1
+        }
+        text.push(line[from..line.len()])
+        let said = text.trim().clone()
+        let letters = false
+        for k in 0..said.len() { let c = said.byte(k); if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') { letters = true } }
+        if letters && said != name { out.push(said) }
+    }
+    out
+}
+
+/// The variants of a list of words, with their words.
+priv fn variants(words: Vec<str>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for w in words {
+        let name = pascal(w)
+        if name.len() == 0 { name = "Empty" }
+        if name.byte(0) >= '0' && name.byte(0) <= '9' { name = "N$name" }
+        while true {
+            let taken = false
+            for (n, _) in out { if n == name { taken = true } }
+            if !taken { break }
+            name.push("_")
+        }
+        out.push((name, w.clone()))
+    }
+    out
+}
+
+priv fn Writer.says(mut w: Writer, line: str) { w.out.push(line); w.out.push("\n") }
+
+/// Whether type `name` holds itself, not through a list or a map.
+priv fn Writer.holds(w: Writer, ty: u64, name: str, mut seen: Vec<str>) -> bool {
+    match w.s.nodes[ty] {
+        Ty.Named { name: n } => {
+            if n == name { return true }
+            if seen.contains(n) { return false }
+            seen.push(n.clone())
+            let at = w.d.find(n) ?? 0
+            w.holds(w.d.defs[at].ty, name, mut seen)
+        },
+        Ty.Object { fields } => { for f in fields { if w.holds(f.ty, name, mut seen) { return true } }; false },
+        _ => false,
+    }
+}
+
+/// The Blood type of a node. `inside` is a name for one that has none.
+pub fn Writer.ty(mut w: Writer, ty: u64, inside: str) -> str fails { Wrong } {
+    match w.s.nodes[ty].clone() {
+        Ty.Prim { name } => match name {
+            "obin" => "rpcbin.Bin",
+            "otime" => "rpcbin.Time",
+            "sid" | "olocation" => "str",
+            "ocur" => "(str, u64)",
+            "oaddress" => "rpcbin.Address",
+            _ => name,
+        },
+        Ty.Named { name } => {
+            let at = w.d.find(name) ?? 0
+            let def = w.d.defs[at].clone()
+            // Another name for a plain type is that type.
+            if !(w.s.nodes[def.ty] is Ty.Object { .. }) && w.s.words(def.ty) is .None { return w.ty(def.ty, name)? }
+            if def.origin.len() > 0 { "${w.pkg}.${def.origin}.$name" } else { word(name) }
+        },
+        Ty.Object { .. } | Ty.Word { .. } => { w.later.push((inside.clone(), ty)); inside.clone() },
+        Ty.List { of } => "std.Vec<${w.ty(of, inside)?}>",
+        Ty.Dict { of } => "std.Map<str, ${w.ty(of, inside)?}>",
+        Ty.Tuple { of } => {
+            if of.len() != 2 { fail Wrong { file: w.d.name.clone(), line: 0, column: 0, what: "`$inside`: a tuple of ${of.len()} is not supported, only of 2" } }
+            "(${w.ty(of[0], "${inside}0")?}, ${w.ty(of[1], "${inside}1")?})"
+        },
+        Ty.Union { .. } => {
+            if w.s.words(ty) is .None { fail Wrong { file: w.d.name.clone(), line: 0, column: 0, what: "`$inside`: a choice between types is not supported, only between words" } }
+            w.later.push((inside.clone(), ty))
+            inside.clone()
+        },
+        Ty.Number { .. } => fail Wrong { file: w.d.name.clone(), line: 0, column: 0, what: "`$inside`: a list of numbers is not supported" },
+        Ty.Filter { kind } => match kind {
+            "num" => "rpcbin.NumFilter",
+            "bool" => "rpcbin.FlagFilter",
+            "word" => "rpcbin.WordFilter",
+            _ => "rpcbin.TextFilter",
+        },
+    }
+}
+
+/// What a field is when a program does not name it, or `.None` when it must.
+priv fn Writer.default(w: Writer, f: Field) -> Option<str> {
+    let at = w.s.behind(w.d, f.ty)
+    if f.default is .Some(lit) {
+        return match lit {
+            Lit.Text { text } => {
+                let out = quoted(text)
+                if w.s.words(at) is .Some(words) { for (n, x) in variants(words) { if x == text { out = ".$n" } } }
+                .Some(out)
+            },
+            Lit.Int { value } => if w.s.nodes[at] is Ty.Prim { name } && name.starts_with("f") { .Some("$value.0") } else { .Some("$value") },
+            Lit.Float { text } => .Some(text.clone()),
+            Lit.Bool { value } => .Some("$value"),
+            Lit.Empty => .Some("[]"),
+        }
+    }
+    if f.optional { return .Some(".None") }
+    if f.filled { return .None }
+    match w.s.nodes[at] {
+        Ty.Prim { name } => match name {
+            "str" => if must_be_given(f) { .None } else { .Some("\"\"") },
+            "bool" => .Some("false"),
+            "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" => .Some("0"),
+            "f32" | "f64" => .Some("0.0"),
+            _ => .None,
+        },
+        Ty.List { .. } => .Some("[]"),
+        Ty.Dict { .. } => .Some("std.Map.new()"),
+        _ => .None,
+    }
+}
+
+/// A name, a key or an address that was left out is a mistake, unless its comment says what an
+/// empty one means.
+priv fn must_be_given(f: Field) -> bool {
+    let like = false
+    for end in ["id", "sid", "key", "path", "url", "uri"] { if f.name == end || f.name.ends_with("_$end") { like = true } }
+    if !like { return false }
+    let said = ""
+    for line in f.doc { said.push(std.text.lower(std.text.replace(line, " ", ""))) }
+    for sign in ["\"\"=", "\"\"means", "''=", "empty=", "emptymeans", "emptymatches"] { if said.contains(sign) { return false } }
+    true
+}
+
+priv fn Writer.words(mut w: Writer, ty: u64, name: str, words: Vec<str>, doc: Vec<str>) {
+    for line in doc { w.says("/// $line") }
+    w.says("@derive(rpcbin.Wire${w.stored(ty)}, std.Json, std.Copy, std.Eq, std.Show)")
+    w.says("@std.Json(rename_all: \"snake_case\")")
+    w.says("pub enum ${word(name)} {")
+    for (n, x) in variants(words) {
+        let kept = if w.stored(ty).len() > 0 { "@store.Obin(word: ${quoted(x)}) " } else { "" }
+        let sign = if rpcbin.word_of(n) == x { "" } else { "@rpcbin.Wire(word: ${quoted(x)}) $kept@std.Json(rename: ${quoted(x)}) " }
+        w.says("    $sign$n,")
+    }
+    w.says("}\n")
+}
+
+/// What a type that stands in a row derives more.
+priv fn Writer.stored(w: Writer, ty: u64) -> str { if ty < w.kept.len() && w.kept[ty] { ", store.Obin" } else { "" } }
+
+priv fn Writer.object(mut w: Writer, ty: u64, name: str, fields: Vec<Field>, doc: Vec<str>, inline: bool, json: bool) fails { Wrong } {
+    for line in doc { w.says("/// $line") }
+    w.says("@derive(rpcbin.Wire${w.stored(ty)}${if json { ", std.Json" } else { "" }})")
+    if inline { w.says("@rpcbin.Wire(inline: true)") }
+    w.says("pub struct ${word(name)} {")
+    for f in fields {
+        for line in doc_lines(f.doc, f.name) { w.says("    /// $line") }
+        let ty = w.ty(f.ty, "$name${pascal(f.name)}")?
+        let seen: Vec<str> = []
+        if w.holds(f.ty, name, mut seen) { ty = "std.Box<$ty>" }
+        if f.optional && f.default is .None { ty = "std.Option<$ty>" }
+        let start = if w.default(f) is .Some(v) { " = $v" } else { "" }
+        w.says("    pub ${word(f.name)}: $ty$start,")
+    }
+    w.says("}\n")
+}
+
+/// Types that were met inside another one.
+priv fn Writer.rest(mut w: Writer, json: bool) fails { Wrong } {
+    while w.later.len() > 0 {
+        let (name, ty) = w.later[0].clone()
+        w.later = [w.later[i].clone() for i in 1..w.later.len()]
+        if w.s.words(ty) is .Some(words) { w.words(ty, name, words, []) } else if w.s.nodes[ty].clone() is Ty.Object { fields } { w.object(ty, name, fields, [], true, json)? }
+    }
+}
+
+/// `std.Json` has no form for a box, a filter or a pair.
+priv fn Writer.has_json(w: Writer, ty: u64, mut seen: Vec<str>) -> bool {
+    match w.s.nodes[ty] {
+        Ty.Filter { .. } | Ty.Tuple { .. } => false,
+        Ty.Prim { name } => name != "ocur",
+        Ty.Named { name } => {
+            if seen.contains(name) { return true }
+            seen.push(name.clone())
+            let at = w.d.find(name) ?? 0
+            let boxed: Vec<str> = []
+            if w.s.nodes[w.d.defs[at].ty] is Ty.Object { fields } { for f in fields { if w.holds(f.ty, name, mut boxed) { return false } } }
+            w.has_json(w.d.defs[at].ty, mut seen)
+        },
+        Ty.Object { fields } => { for f in fields { if !w.has_json(f.ty, mut seen) { return false } }; true },
+        Ty.List { of } => w.has_json(of, mut seen),
+        Ty.Dict { of } => w.has_json(of, mut seen),
+        _ => true,
+    }
+}
+
+pub fn api_name(d: Domain) -> str { "${pascal(d.name)}Api" }
+
+/// `fn log_find(filter: LogFilter) -> std.Vec<LogEntry> fails { rpcbin.Fault }`
+pub fn Writer.signature(mut w: Writer, m: Method) -> str fails { Wrong } {
+    let base = pascal(m.name)
+    let params = ""
+    for p in m.params {
+        let ty = w.ty(p.ty, "$base${pascal(p.name)}")?
+        params = "${word(p.name)}: ${if p.optional { "std.Option<$ty>" } else { ty }}"
+    }
+    let result = if m.stream is .Some(_) { " -> rpcbin.Follow" } else if m.result is .Some(ty) { " -> ${w.ty(ty, "${base}Result")?}" } else { "" }
+    "fn ${word(m.name)}($params)$result fails { rpcbin.Fault }"
+}
+
+/// Marks what stands in the rows of `d`, down to the last field.
+priv fn mark(s: Schema, d: Domain, ty: u64, mut kept: Vec<bool>) {
+    if kept[ty] { return () }
+    kept[ty] = true
+    match s.nodes[ty] {
+        Ty.Named { .. } => mark(s, d, s.behind(d, ty), mut kept),
+        Ty.Object { fields } => for f in fields { mark(s, d, f.ty, mut kept) },
+        Ty.List { of } => mark(s, d, of, mut kept),
+        Ty.Dict { of } => mark(s, d, of, mut kept),
+        Ty.Tuple { of } => for x in of { mark(s, d, x, mut kept) },
+        _ => (),
+    }
+}
+
+/// A type that another domain keeps in its rows is kept too, so all domains are looked at.
+priv fn kept_of(s: Schema) -> Vec<bool> {
+    let kept: Vec<bool> = Vec.filled(s.nodes.len(), false)
+    for d in s.domains { for r in roots(d) { mark(s, d, r.ty, mut kept) } }
+    kept
+}
+
+/// The stored types of a domain, by name.
+pub fn roots(d: Domain) -> Vec<Def> {
+    let out = [x.clone() for x in d.defs if x.root && x.origin.len() == 0]
+    out.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    out
+}
+
+/// The methods a schema names itself, or the ones every stored type gets.
+pub fn methods_of(d: Domain, made: bool) -> Vec<Method> { [m.clone() for m in d.methods if m.made == made] }
+
+/// The services of a domain that has methods: your own, and the stored ones.
+priv fn services(d: Domain) -> Vec<(str, Vec<Method>)> {
+    [x.clone() for x in [(api_name(d), methods_of(d, false)), (rows_name(d), methods_of(d, true))] if x.1.len() > 0]
+}
+
+pub fn rows_name(d: Domain) -> str { "${pascal(d.name)}Rows" }
+
+/// The file of one domain.
+pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
+    let w = Writer { s, d, pkg: pkg.clone(), kept: kept_of(s) }
+    w.says("/// Written by `oschema` from the schema of `${d.name}`. Do not edit: it is written again.")
+    for m in d.methods { w.says("// ${id_of(s, d, m)} ${m.name}") }
+    w.says("namespace $pkg.${d.name}\n")
+    for def in d.defs {
+        if def.origin.len() > 0 { continue }
+        let doc = doc_lines(def.doc, def.name)
+        let node = s.nodes[def.ty].clone()
+        let seen: Vec<str> = [def.name.clone()]
+        let boxed: Vec<str> = []
+        let json = w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
+        if s.words(def.ty) is .Some(words) { w.words(def.ty, def.name, words, doc) } else if node is Ty.Object { fields } { w.object(def.ty, def.name, fields, doc, false, json)? }
+        w.rest(json)?
+    }
+    for (name, methods) in services(d) {
+        let api = ""
+        for m in methods {
+            for line in doc_lines(m.doc, m.name) { api.push("    /// $line\n") }
+            if m.stream is .Some(x) { api.push("    /// A live stream: ${std.text.join(x.emits, ", ")}; it ends with ${x.done}.\n") }
+            for i in 0..m.errors.len() { if s.nodes[m.errors[i]] is Ty.Named { name: e } { api.push("    /// `rpcbin.declared($i, ..)`: $e.\n") } }
+            let errors = shape_of_errors(s, d, m)
+            let result = if m.stream is .Some(_) && m.result is .Some(_) { shape_of_result(s, d, m) } else { "" }
+            // What `oschema` makes for a stored type has no mark in the schema: its name says it.
+            let reads = m.stream is .None && if name == rows_name(d) {
+                !(m.name.ends_with("_set") || m.name.ends_with("_delete") || m.name == "seed" || m.name == "apply")
+            } else { m.readonly }
+            if m.auth.len() > 0 || errors.len() > 0 || result.len() > 0 || reads {
+                let args: Vec<str> = []
+                if m.auth.len() > 0 { args.push("auth: ${quoted(m.auth)}") }
+                if errors.len() > 0 { args.push("errors: ${quoted(errors)}") }
+                if result.len() > 0 { args.push("result: ${quoted(result)}") }
+                if reads { args.push("reads: true") }
+                api.push("    @rpcbin.Op(${std.text.join(args, ", ")})\n")
+            }
+            api.push("    ${w.signature(m)?}\n")
+        }
+        w.rest(false)?
+        if name == rows_name(d) { w.says("/// The methods of the stored types. `$name.Stored` does them.") } else if d.about.len() > 0 { w.says("/// ${d.about}") }
+        w.says("@derive(rpcbin.Api)\n@rpcbin.Api(domain: ${quoted(d.name)})\npub service $name {")
+        w.out.push(api)
+        w.says("}\n")
+    }
+    "${w.out.trim_end()}\n"
+}
+
+/// All domains as one list of methods: what a server is given.
+pub fn joined(s: Schema, pkg: str) -> str {
+    let out = "/// Written by `oschema`: the domains of this service as one list. Do not edit.\nnamespace $pkg\n\n"
+    let parts: Vec<(str, u64)> = []
+    for d in s.domains { for (name, methods) in services(d) { parts.push(("${pkg}.${d.name}.$name", methods.len())) } }
+    let names = [n.clone() for (n, _) in parts]
+    let needs = std.text.join(names, ", ")
+    out.push("/// The methods under the name the service runs under.\npub fn rpc_methods(service: str) -> std.Vec<rpcbin.Method> {\n    let all: std.Vec<rpcbin.Method> = []\n")
+    for n in names { out.push("    for m in $n.Rpc.methods(service) { all.push(m.clone()) }\n") }
+    out.push("    all\n}\n")
+    for (name, args, result, call) in [
+        ("rpc_dispatch", "params: std.Vec<u8>", "std.Vec<u8>", "dispatch"),
+        ("rpc_follow", "query: rpcbin.Query", "rpcbin.Follow", "follow"),
+    ] {
+        out.push("\npub fn $name(index: u64, who: rpcbin.SessionInfo, $args) -> $result\n    needs { $needs } fails { rpcbin.Fault, rpcbin.Malformed }\n{\n")
+        let from: u64 = 0
+        let last = if call == "dispatch" { "params" } else { "query" }
+        for (n, count) in parts {
+            let place = if from == 0 { "index" } else { "index - $from" }
+            from += count
+            out.push("    if index < $from { return $n.Rpc.$call($place, who, $last)? }\n")
+        }
+        out.push("    rpcbin.no_${if call == "dispatch" { "method" } else { "stream" }}()?\n}\n")
+    }
+    out
+}
+
+/// A first version of what is written by hand: it is made once, and never touched again.
+pub fn starter(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
+    let out = "/// What the domain `${d.name}` does. This file is yours: `oschema` made it once, and never writes it again.\nnamespace $pkg.${d.name}\n\npub layer ${api_name(d)}.Live: ${api_name(d)} {\n"
+    for m in methods_of(d, false) { out.push(starter_method(s, d, pkg, m)?) }
+    out.push("}\n")
+    out
+}
+
+pub fn starter_method(s: Schema, d: Domain, pkg: str, m: Method) -> str fails { Wrong } {
+    let w = Writer { s, d, pkg: pkg.clone() }
+    "    ${w.signature(m)?} { rpcbin.not_made(\"${m.name}\")? }\n"
+}

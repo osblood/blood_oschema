@@ -1,0 +1,17 @@
+/// Written by `oschema` from the schema of `money`. Do not edit: it is written again.
+namespace cases.money
+
+/// cases.money: what another domain takes from here
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Currency {
+    Eur,
+    @rpcbin.Wire(word: "usd-old") @std.Json(rename: "usd-old") UsdOld,
+    @rpcbin.Wire(word: "2x") @std.Json(rename: "2x") N2x,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Money {
+    pub amount: i64 = 0,
+    pub currency: Currency,
+}

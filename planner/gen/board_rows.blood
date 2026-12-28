@@ -1,0 +1,162 @@
+/// Written by `oschema` from the schema of `board`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `board_rules.blood`.
+namespace planner.board
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("project_sid", "str"), ("board_sid", "str")]
+}
+
+impl store.Row for Board {
+    fn domain() -> str { "board" }
+    fn kind() -> str { "board" }
+    fn title() -> str { "Board" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn board_kept(x: Board, f: BoardFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn board_looked_up(f: BoardFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn board_found(verb: str, given: std.Option<BoardFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? BoardFindParams {}
+    if f.name is .Some(_) { fail store.not_indexed(verb, "Board", "name") }
+    if f.description is .Some(_) { fail store.not_indexed(verb, "Board", "description") }
+    if f.follow_foundry is .Some(_) { fail store.not_indexed(verb, "Board", "follow_foundry") }
+    if f.position is .Some(_) { fail store.not_indexed(verb, "Board", "position") }
+    let every = f.project_sid is .None && f.name is .None && f.description is .None && f.follow_foundry is .None && f.position is .None
+    store.matching<Board>(verb, every, board_looked_up(f)) { x => board_kept(x, f) }?
+}
+
+impl store.Row for Card {
+    fn domain() -> str { "board" }
+    fn kind() -> str { "card" }
+    fn title() -> str { "Card" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("title", x.title)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("board_sid", x.board_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "board_sid", domain: "board", kind: "board", title: "Board", sids: [x.board_sid.clone()] },
+            store.Point { field: "owner_sid", domain: "project", kind: "member", title: "Member", sids: [x.owner_sid.clone()] },
+        ]
+    }
+}
+
+priv fn card_kept(x: Card, f: CardFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.board_sid is .Some(q) && !(q.passes(x.board_sid)) { return false }
+    true
+}
+
+priv fn card_looked_up(f: CardFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.board_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("board_sid", v)) }
+    out
+}
+
+priv fn card_found(verb: str, given: std.Option<CardFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? CardFindParams {}
+    if f.code is .Some(_) { fail store.not_indexed(verb, "Card", "code") }
+    if f.column is .Some(_) { fail store.not_indexed(verb, "Card", "column") }
+    if f.position is .Some(_) { fail store.not_indexed(verb, "Card", "position") }
+    if f.title is .Some(_) { fail store.not_indexed(verb, "Card", "title") }
+    if f.notes is .Some(_) { fail store.not_indexed(verb, "Card", "notes") }
+    if f.owner_sid is .Some(_) { fail store.not_indexed(verb, "Card", "owner_sid") }
+    if f.archived is .Some(_) { fail store.not_indexed(verb, "Card", "archived") }
+    let every = f.project_sid is .None && f.board_sid is .None && f.code is .None && f.column is .None && f.position is .None && f.title is .None && f.notes is .None && f.owner_sid is .None && f.archived is .None
+    store.matching<Card>(verb, every, card_looked_up(f)) { x => card_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<Board>()? {
+        store.index_all<Board>()?
+        store.index_all<Card>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer BoardRows.Stored: BoardRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn board_get(sid: str) -> Board fails { rpcbin.Fault } { store.get<Board>(sid)? }
+    fn board_set(data: Board) -> str fails { rpcbin.Fault } { store.set<Board>(data)? }
+    fn board_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Board>(sid)? }
+    fn board_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Board>()? }
+    fn board_list_full() -> std.Vec<Board> fails { rpcbin.Fault } { store.all<Board>()? }
+    fn board_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Board>(sid)? }
+    fn board_find(params: std.Option<BoardFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { board_found("find", params)? }
+    fn board_page(req: std.Option<BoardPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? BoardPageReq {}
+        let w = store.window(board_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn board_page_full(req: std.Option<BoardPageReq>) -> BoardPageResult fails { rpcbin.Fault } {
+        let r = req ?? BoardPageReq {}
+        let w = store.window(board_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        BoardPageResult { items: store.rows_of<Board>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn card_get(sid: str) -> Card fails { rpcbin.Fault } { store.get<Card>(sid)? }
+    fn card_set(data: Card) -> str fails { rpcbin.Fault } { store.set<Card>(data)? }
+    fn card_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Card>(sid)? }
+    fn card_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Card>()? }
+    fn card_list_full() -> std.Vec<Card> fails { rpcbin.Fault } { store.all<Card>()? }
+    fn card_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Card>(sid)? }
+    fn card_find(params: std.Option<CardFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { card_found("find", params)? }
+    fn card_page(req: std.Option<CardPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? CardPageReq {}
+        let w = store.window(card_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn card_page_full(req: std.Option<CardPageReq>) -> CardPageResult fails { rpcbin.Fault } {
+        let r = req ?? CardPageReq {}
+        let w = store.window(card_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        CardPageResult { items: store.rows_of<Card>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

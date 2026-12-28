@@ -1,0 +1,8 @@
+# cases.money: what another domain takes from here
+
+Currency = "eur" | "usd-old" | "2x"
+
+Money = {
+  amount:   i64
+  currency: Currency
+}

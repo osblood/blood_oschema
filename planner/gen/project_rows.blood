@@ -1,0 +1,439 @@
+/// Written by `oschema` from the schema of `project`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `project_rules.blood`.
+namespace planner.project
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("project_sid", "str"), ("kind", "str"), ("state", "str"), ("pubkey", "str"), ("role", "str"), ("person", "str"), ("name", "str")]
+}
+
+impl store.Row for Beneficiary {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "beneficiary" }
+    fn title() -> str { "Beneficiary" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("who", x.who)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn beneficiary_kept(x: Beneficiary, f: BeneficiaryFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn beneficiary_looked_up(f: BeneficiaryFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn beneficiary_found(verb: str, given: std.Option<BeneficiaryFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? BeneficiaryFindParams {}
+    if f.who is .Some(_) { fail store.not_indexed(verb, "Beneficiary", "who") }
+    if f.need is .Some(_) { fail store.not_indexed(verb, "Beneficiary", "need") }
+    if f.evidence is .Some(_) { fail store.not_indexed(verb, "Beneficiary", "evidence") }
+    if f.position is .Some(_) { fail store.not_indexed(verb, "Beneficiary", "position") }
+    let every = f.project_sid is .None && f.who is .None && f.need is .None && f.evidence is .None && f.position is .None
+    store.matching<Beneficiary>(verb, every, beneficiary_looked_up(f)) { x => beneficiary_kept(x, f) }?
+}
+
+impl store.Row for Decision {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "decision" }
+    fn title() -> str { "Decision" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("title", x.title)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("kind", store.word(x.kind)),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn decision_kept(x: Decision, f: DecisionFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.kind is .Some(q) && !(q.passes(store.word(x.kind))) { return false }
+    true
+}
+
+priv fn decision_looked_up(f: DecisionFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.kind is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("kind", v)) }
+    out
+}
+
+priv fn decision_found(verb: str, given: std.Option<DecisionFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? DecisionFindParams {}
+    if f.title is .Some(_) { fail store.not_indexed(verb, "Decision", "title") }
+    if f.note is .Some(_) { fail store.not_indexed(verb, "Decision", "note") }
+    if f.by is .Some(_) { fail store.not_indexed(verb, "Decision", "by") }
+    let every = f.project_sid is .None && f.title is .None && f.note is .None && f.kind is .None && f.by is .None
+    store.matching<Decision>(verb, every, decision_looked_up(f)) { x => decision_kept(x, f) }?
+}
+
+impl store.Row for FocusSession {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "focus_session" }
+    fn title() -> str { "FocusSession" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("state", store.word(x.state)),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "decision_sid", domain: "project", kind: "decision", title: "Decision", sids: [x.decision_sid.clone()] },
+        ]
+    }
+}
+
+priv fn focus_session_kept(x: FocusSession, f: FocusSessionFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.state is .Some(q) && !(q.passes(store.word(x.state))) { return false }
+    true
+}
+
+priv fn focus_session_looked_up(f: FocusSessionFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.state is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("state", v)) }
+    out
+}
+
+priv fn focus_session_found(verb: str, given: std.Option<FocusSessionFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? FocusSessionFindParams {}
+    if f.participants is .Some(_) { fail store.not_indexed(verb, "FocusSession", "participants") }
+    if f.decision_sid is .Some(_) { fail store.not_indexed(verb, "FocusSession", "decision_sid") }
+    let every = f.project_sid is .None && f.state is .None && f.participants is .None && f.decision_sid is .None
+    store.matching<FocusSession>(verb, every, focus_session_looked_up(f)) { x => focus_session_kept(x, f) }?
+}
+
+impl store.Row for Measure {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "measure" }
+    fn title() -> str { "Measure" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn measure_kept(x: Measure, f: MeasureFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn measure_looked_up(f: MeasureFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn measure_found(verb: str, given: std.Option<MeasureFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? MeasureFindParams {}
+    if f.code is .Some(_) { fail store.not_indexed(verb, "Measure", "code") }
+    if f.name is .Some(_) { fail store.not_indexed(verb, "Measure", "name") }
+    if f.target is .Some(_) { fail store.not_indexed(verb, "Measure", "target") }
+    if f.current is .Some(_) { fail store.not_indexed(verb, "Measure", "current") }
+    if f.position is .Some(_) { fail store.not_indexed(verb, "Measure", "position") }
+    let every = f.project_sid is .None && f.code is .None && f.name is .None && f.target is .None && f.current is .None && f.position is .None
+    store.matching<Measure>(verb, every, measure_looked_up(f)) { x => measure_kept(x, f) }?
+}
+
+impl store.Row for Member {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "member" }
+    fn title() -> str { "Member" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("pubkey", x.pubkey),
+            store.word_cell("role", store.word(x.role)),
+            store.word_cell("person", x.person),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+            store.Point { field: "cost_center_sid", domain: "money", kind: "cost_center", title: "CostCenter", sids: [x.cost_center_sid.clone()] },
+        ]
+    }
+}
+
+priv fn member_kept(x: Member, f: MemberFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.pubkey is .Some(q) && !(q.passes(x.pubkey)) { return false }
+    if f.role is .Some(q) && !(q.passes(store.word(x.role))) { return false }
+    if f.person is .Some(q) && !(q.passes(x.person)) { return false }
+    true
+}
+
+priv fn member_looked_up(f: MemberFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.pubkey is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("pubkey", v)) }
+    if f.role is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("role", v)) }
+    if f.person is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("person", v)) }
+    out
+}
+
+priv fn member_found(verb: str, given: std.Option<MemberFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? MemberFindParams {}
+    if f.name is .Some(_) { fail store.not_indexed(verb, "Member", "name") }
+    if f.about is .Some(_) { fail store.not_indexed(verb, "Member", "about") }
+    if f.email is .Some(_) { fail store.not_indexed(verb, "Member", "email") }
+    if f.state is .Some(_) { fail store.not_indexed(verb, "Member", "state") }
+    if f.capacity_days is .Some(_) { fail store.not_indexed(verb, "Member", "capacity_days") }
+    if f.rate is .Some(_) { fail store.not_indexed(verb, "Member", "rate") }
+    if f.rate_unit is .Some(_) { fail store.not_indexed(verb, "Member", "rate_unit") }
+    if f.currency is .Some(_) { fail store.not_indexed(verb, "Member", "currency") }
+    if f.cost_center_sid is .Some(_) { fail store.not_indexed(verb, "Member", "cost_center_sid") }
+    if f.address is .Some(_) { fail store.not_indexed(verb, "Member", "address") }
+    if f.invite_sid is .Some(_) { fail store.not_indexed(verb, "Member", "invite_sid") }
+    let every = f.project_sid is .None && f.name is .None && f.about is .None && f.email is .None && f.pubkey is .None && f.role is .None && f.state is .None && f.capacity_days is .None && f.rate is .None && f.rate_unit is .None && f.currency is .None && f.cost_center_sid is .None && f.person is .None && f.address is .None && f.invite_sid is .None
+    store.matching<Member>(verb, every, member_looked_up(f)) { x => member_kept(x, f) }?
+}
+
+impl store.Row for Project {
+    fn domain() -> str { "project" }
+    fn kind() -> str { "project" }
+    fn title() -> str { "Project" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("name", x.name),
+            store.word_cell("state", store.word(x.state)),
+        ]
+    }
+    fn only(x: Self) -> std.Vec<store.Only> {
+        [
+            store.Only { field: "name", value: store.word_cell("name", x.name), fold: true, within: [] },
+        ]
+    }
+}
+
+priv fn project_kept(x: Project, f: ProjectFindParams) -> bool {
+    if f.name is .Some(q) && !(q.passes(x.name)) { return false }
+    if f.state is .Some(q) && !(q.passes(store.word(x.state))) { return false }
+    true
+}
+
+priv fn project_looked_up(f: ProjectFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.name is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("name", v)) }
+    if f.state is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("state", v)) }
+    out
+}
+
+priv fn project_found(verb: str, given: std.Option<ProjectFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? ProjectFindParams {}
+    if f.description is .Some(_) { fail store.not_indexed(verb, "Project", "description") }
+    if f.currency is .Some(_) { fail store.not_indexed(verb, "Project", "currency") }
+    if f.template is .Some(_) { fail store.not_indexed(verb, "Project", "template") }
+    let every = f.name is .None && f.description is .None && f.state is .None && f.currency is .None && f.template is .None
+    store.matching<Project>(verb, every, project_looked_up(f)) { x => project_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<Beneficiary>()? {
+        store.index_all<Beneficiary>()?
+        store.index_all<Decision>()?
+        store.index_all<FocusSession>()?
+        store.index_all<Measure>()?
+        store.index_all<Member>()?
+        store.index_all<Project>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer ProjectRows.Stored: ProjectRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn beneficiary_get(sid: str) -> Beneficiary fails { rpcbin.Fault } { store.get<Beneficiary>(sid)? }
+    fn beneficiary_set(data: Beneficiary) -> str fails { rpcbin.Fault } { store.set<Beneficiary>(data)? }
+    fn beneficiary_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Beneficiary>(sid)? }
+    fn beneficiary_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Beneficiary>()? }
+    fn beneficiary_list_full() -> std.Vec<Beneficiary> fails { rpcbin.Fault } { store.all<Beneficiary>()? }
+    fn beneficiary_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Beneficiary>(sid)? }
+    fn beneficiary_find(params: std.Option<BeneficiaryFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { beneficiary_found("find", params)? }
+    fn beneficiary_page(req: std.Option<BeneficiaryPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? BeneficiaryPageReq {}
+        let w = store.window(beneficiary_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn beneficiary_page_full(req: std.Option<BeneficiaryPageReq>) -> BeneficiaryPageResult fails { rpcbin.Fault } {
+        let r = req ?? BeneficiaryPageReq {}
+        let w = store.window(beneficiary_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        BeneficiaryPageResult { items: store.rows_of<Beneficiary>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn decision_get(sid: str) -> Decision fails { rpcbin.Fault } { store.get<Decision>(sid)? }
+    fn decision_set(data: Decision) -> str fails { rpcbin.Fault } { store.set<Decision>(data)? }
+    fn decision_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Decision>(sid)? }
+    fn decision_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Decision>()? }
+    fn decision_list_full() -> std.Vec<Decision> fails { rpcbin.Fault } { store.all<Decision>()? }
+    fn decision_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Decision>(sid)? }
+    fn decision_find(params: std.Option<DecisionFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { decision_found("find", params)? }
+    fn decision_page(req: std.Option<DecisionPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? DecisionPageReq {}
+        let w = store.window(decision_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn decision_page_full(req: std.Option<DecisionPageReq>) -> DecisionPageResult fails { rpcbin.Fault } {
+        let r = req ?? DecisionPageReq {}
+        let w = store.window(decision_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        DecisionPageResult { items: store.rows_of<Decision>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn focus_session_get(sid: str) -> FocusSession fails { rpcbin.Fault } { store.get<FocusSession>(sid)? }
+    fn focus_session_set(data: FocusSession) -> str fails { rpcbin.Fault } { store.set<FocusSession>(data)? }
+    fn focus_session_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<FocusSession>(sid)? }
+    fn focus_session_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<FocusSession>()? }
+    fn focus_session_list_full() -> std.Vec<FocusSession> fails { rpcbin.Fault } { store.all<FocusSession>()? }
+    fn focus_session_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<FocusSession>(sid)? }
+    fn focus_session_find(params: std.Option<FocusSessionFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { focus_session_found("find", params)? }
+    fn focus_session_page(req: std.Option<FocusSessionPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? FocusSessionPageReq {}
+        let w = store.window(focus_session_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn focus_session_page_full(req: std.Option<FocusSessionPageReq>) -> FocusSessionPageResult fails { rpcbin.Fault } {
+        let r = req ?? FocusSessionPageReq {}
+        let w = store.window(focus_session_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        FocusSessionPageResult { items: store.rows_of<FocusSession>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn measure_get(sid: str) -> Measure fails { rpcbin.Fault } { store.get<Measure>(sid)? }
+    fn measure_set(data: Measure) -> str fails { rpcbin.Fault } { store.set<Measure>(data)? }
+    fn measure_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Measure>(sid)? }
+    fn measure_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Measure>()? }
+    fn measure_list_full() -> std.Vec<Measure> fails { rpcbin.Fault } { store.all<Measure>()? }
+    fn measure_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Measure>(sid)? }
+    fn measure_find(params: std.Option<MeasureFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { measure_found("find", params)? }
+    fn measure_page(req: std.Option<MeasurePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? MeasurePageReq {}
+        let w = store.window(measure_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn measure_page_full(req: std.Option<MeasurePageReq>) -> MeasurePageResult fails { rpcbin.Fault } {
+        let r = req ?? MeasurePageReq {}
+        let w = store.window(measure_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        MeasurePageResult { items: store.rows_of<Measure>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn member_get(sid: str) -> Member fails { rpcbin.Fault } { store.get<Member>(sid)? }
+    fn member_set(data: Member) -> str fails { rpcbin.Fault } { store.set<Member>(data)? }
+    fn member_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Member>(sid)? }
+    fn member_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Member>()? }
+    fn member_list_full() -> std.Vec<Member> fails { rpcbin.Fault } { store.all<Member>()? }
+    fn member_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Member>(sid)? }
+    fn member_find(params: std.Option<MemberFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { member_found("find", params)? }
+    fn member_page(req: std.Option<MemberPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? MemberPageReq {}
+        let w = store.window(member_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn member_page_full(req: std.Option<MemberPageReq>) -> MemberPageResult fails { rpcbin.Fault } {
+        let r = req ?? MemberPageReq {}
+        let w = store.window(member_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        MemberPageResult { items: store.rows_of<Member>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn project_get(sid: str) -> Project fails { rpcbin.Fault } { store.get<Project>(sid)? }
+    fn project_set(data: Project) -> str fails { rpcbin.Fault } { store.set<Project>(data)? }
+    fn project_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Project>(sid)? }
+    fn project_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Project>()? }
+    fn project_list_full() -> std.Vec<Project> fails { rpcbin.Fault } { store.all<Project>()? }
+    fn project_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Project>(sid)? }
+    fn project_find(params: std.Option<ProjectFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { project_found("find", params)? }
+    fn project_page(req: std.Option<ProjectPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? ProjectPageReq {}
+        let w = store.window(project_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn project_page_full(req: std.Option<ProjectPageReq>) -> ProjectPageResult fails { rpcbin.Fault } {
+        let r = req ?? ProjectPageReq {}
+        let w = store.window(project_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        ProjectPageResult { items: store.rows_of<Project>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

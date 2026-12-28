@@ -1,0 +1,410 @@
+/// Written by `oschema` from the schema of `share`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `share_rules.blood`.
+namespace planner.share
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("project_sid", "str"), ("change_id", "str"), ("local_sid", "str"), ("seq", "u64"), ("owner_project_sid", "str")]
+}
+
+impl store.Row for PendingChange {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "pending_change" }
+    fn title() -> str { "PendingChange" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("change_id", x.change_id),
+            store.word_cell("local_sid", x.local_sid),
+        ]
+    }
+    fn only(x: Self) -> std.Vec<store.Only> {
+        [
+            store.Only { field: "change_id", value: store.word_cell("change_id", x.change_id), fold: false, within: [] },
+        ]
+    }
+}
+
+priv fn pending_change_kept(x: PendingChange, f: PendingChangeFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.change_id is .Some(q) && !(q.passes(x.change_id)) { return false }
+    if f.local_sid is .Some(q) && !(q.passes(x.local_sid)) { return false }
+    true
+}
+
+priv fn pending_change_looked_up(f: PendingChangeFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.change_id is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("change_id", v)) }
+    if f.local_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("local_sid", v)) }
+    out
+}
+
+priv fn pending_change_found(verb: str, given: std.Option<PendingChangeFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? PendingChangeFindParams {}
+    if f.member_seq is .Some(_) { fail store.not_indexed(verb, "PendingChange", "member_seq") }
+    if f.op is .Some(_) { fail store.not_indexed(verb, "PendingChange", "op") }
+    if f.table is .Some(_) { fail store.not_indexed(verb, "PendingChange", "table") }
+    if f.fields is .Some(_) { fail store.not_indexed(verb, "PendingChange", "fields") }
+    if f.before is .Some(_) { fail store.not_indexed(verb, "PendingChange", "before") }
+    if f.message_sid is .Some(_) { fail store.not_indexed(verb, "PendingChange", "message_sid") }
+    if f.state is .Some(_) { fail store.not_indexed(verb, "PendingChange", "state") }
+    let every = f.project_sid is .None && f.change_id is .None && f.member_seq is .None && f.op is .None && f.table is .None && f.local_sid is .None && f.fields is .None && f.before is .None && f.message_sid is .None && f.state is .None
+    store.matching<PendingChange>(verb, every, pending_change_looked_up(f)) { x => pending_change_kept(x, f) }?
+}
+
+impl store.Row for Share {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "share" }
+    fn title() -> str { "Share" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+    fn only(x: Self) -> std.Vec<store.Only> {
+        [
+            store.Only { field: "project_sid", value: store.word_cell("project_sid", x.project_sid), fold: false, within: [] },
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "project_sid", domain: "project", kind: "project", title: "Project", sids: [x.project_sid.clone()] },
+        ]
+    }
+}
+
+priv fn share_kept(x: Share, f: ShareFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn share_looked_up(f: ShareFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn share_found(verb: str, given: std.Option<ShareFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? ShareFindParams {}
+    if f.owner_person is .Some(_) { fail store.not_indexed(verb, "Share", "owner_person") }
+    if f.seq is .Some(_) { fail store.not_indexed(verb, "Share", "seq") }
+    let every = f.project_sid is .None && f.owner_person is .None && f.seq is .None
+    store.matching<Share>(verb, every, share_looked_up(f)) { x => share_kept(x, f) }?
+}
+
+impl store.Row for ShareChange {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "share_change" }
+    fn title() -> str { "ShareChange" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.count_cell("seq", x.seq),
+            store.word_cell("change_id", x.change_id),
+        ]
+    }
+}
+
+priv fn share_change_kept(x: ShareChange, f: ShareChangeFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.seq is .Some(q) && !(q.passes(x.seq.to_f64())) { return false }
+    if f.change_id is .Some(q) && !(q.passes(x.change_id)) { return false }
+    true
+}
+
+priv fn share_change_looked_up(f: ShareChangeFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.change_id is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("change_id", v)) }
+    out
+}
+
+priv fn share_change_found(verb: str, given: std.Option<ShareChangeFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? ShareChangeFindParams {}
+    if f.by is .Some(_) { fail store.not_indexed(verb, "ShareChange", "by") }
+    if f.op is .Some(_) { fail store.not_indexed(verb, "ShareChange", "op") }
+    if f.table is .Some(_) { fail store.not_indexed(verb, "ShareChange", "table") }
+    if f.row_sid is .Some(_) { fail store.not_indexed(verb, "ShareChange", "row_sid") }
+    if f.row is .Some(_) { fail store.not_indexed(verb, "ShareChange", "row") }
+    let every = f.project_sid is .None && f.seq is .None && f.change_id is .None && f.by is .None && f.op is .None && f.table is .None && f.row_sid is .None && f.row is .None
+    store.matching<ShareChange>(verb, every, share_change_looked_up(f)) { x => share_change_kept(x, f) }?
+}
+
+impl store.Row for ShareHeld {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "share_held" }
+    fn title() -> str { "ShareHeld" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+}
+
+priv fn share_held_kept(x: ShareHeld, f: ShareHeldFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn share_held_looked_up(f: ShareHeldFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn share_held_found(verb: str, given: std.Option<ShareHeldFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? ShareHeldFindParams {}
+    if f.sender is .Some(_) { fail store.not_indexed(verb, "ShareHeld", "sender") }
+    if f.number is .Some(_) { fail store.not_indexed(verb, "ShareHeld", "number") }
+    if f.kind is .Some(_) { fail store.not_indexed(verb, "ShareHeld", "kind") }
+    if f.body is .Some(_) { fail store.not_indexed(verb, "ShareHeld", "body") }
+    let every = f.project_sid is .None && f.sender is .None && f.number is .None && f.kind is .None && f.body is .None
+    store.matching<ShareHeld>(verb, every, share_held_looked_up(f)) { x => share_held_kept(x, f) }?
+}
+
+impl store.Row for ShareRefusal {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "share_refusal" }
+    fn title() -> str { "ShareRefusal" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+        ]
+    }
+}
+
+priv fn share_refusal_kept(x: ShareRefusal, f: ShareRefusalFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    true
+}
+
+priv fn share_refusal_looked_up(f: ShareRefusalFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    out
+}
+
+priv fn share_refusal_found(verb: str, given: std.Option<ShareRefusalFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? ShareRefusalFindParams {}
+    if f.table is .Some(_) { fail store.not_indexed(verb, "ShareRefusal", "table") }
+    if f.local_sid is .Some(_) { fail store.not_indexed(verb, "ShareRefusal", "local_sid") }
+    if f.title is .Some(_) { fail store.not_indexed(verb, "ShareRefusal", "title") }
+    if f.reason is .Some(_) { fail store.not_indexed(verb, "ShareRefusal", "reason") }
+    let every = f.project_sid is .None && f.table is .None && f.local_sid is .None && f.title is .None && f.reason is .None
+    store.matching<ShareRefusal>(verb, every, share_refusal_looked_up(f)) { x => share_refusal_kept(x, f) }?
+}
+
+impl store.Row for SharedCopy {
+    fn domain() -> str { "share" }
+    fn kind() -> str { "shared_copy" }
+    fn title() -> str { "SharedCopy" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("project_sid", x.project_sid),
+            store.word_cell("owner_project_sid", x.owner_project_sid),
+        ]
+    }
+}
+
+priv fn shared_copy_kept(x: SharedCopy, f: SharedCopyFindParams) -> bool {
+    if f.project_sid is .Some(q) && !(q.passes(x.project_sid)) { return false }
+    if f.owner_project_sid is .Some(q) && !(q.passes(x.owner_project_sid)) { return false }
+    true
+}
+
+priv fn shared_copy_looked_up(f: SharedCopyFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("project_sid", v)) }
+    if f.owner_project_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("owner_project_sid", v)) }
+    out
+}
+
+priv fn shared_copy_found(verb: str, given: std.Option<SharedCopyFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? SharedCopyFindParams {}
+    if f.owner_address is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "owner_address") }
+    if f.owner_name is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "owner_name") }
+    if f.owner_label is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "owner_label") }
+    if f.owner_member_sid is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "owner_member_sid") }
+    if f.owner_row_sid is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "owner_row_sid") }
+    if f.name is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "name") }
+    if f.role is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "role") }
+    if f.state is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "state") }
+    if f.ended is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "ended") }
+    if f.seq is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "seq") }
+    if f.member_seq is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "member_seq") }
+    if f.invite_sid is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "invite_sid") }
+    if f.deleted is .Some(_) { fail store.not_indexed(verb, "SharedCopy", "deleted") }
+    let every = f.project_sid is .None && f.owner_project_sid is .None && f.owner_address is .None && f.owner_name is .None && f.owner_label is .None && f.owner_member_sid is .None && f.owner_row_sid is .None && f.name is .None && f.role is .None && f.state is .None && f.ended is .None && f.seq is .None && f.member_seq is .None && f.invite_sid is .None && f.deleted is .None
+    store.matching<SharedCopy>(verb, every, shared_copy_looked_up(f)) { x => shared_copy_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<PendingChange>()? {
+        store.index_all<PendingChange>()?
+        store.index_all<Share>()?
+        store.index_all<ShareChange>()?
+        store.index_all<ShareHeld>()?
+        store.index_all<ShareRefusal>()?
+        store.index_all<SharedCopy>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer ShareRows.Stored: ShareRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn pending_change_get(sid: str) -> PendingChange fails { rpcbin.Fault } { store.get<PendingChange>(sid)? }
+    fn pending_change_set(data: PendingChange) -> str fails { rpcbin.Fault } { store.set<PendingChange>(data)? }
+    fn pending_change_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<PendingChange>(sid)? }
+    fn pending_change_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<PendingChange>()? }
+    fn pending_change_list_full() -> std.Vec<PendingChange> fails { rpcbin.Fault } { store.all<PendingChange>()? }
+    fn pending_change_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<PendingChange>(sid)? }
+    fn pending_change_find(params: std.Option<PendingChangeFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { pending_change_found("find", params)? }
+    fn pending_change_page(req: std.Option<PendingChangePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? PendingChangePageReq {}
+        let w = store.window(pending_change_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn pending_change_page_full(req: std.Option<PendingChangePageReq>) -> PendingChangePageResult fails { rpcbin.Fault } {
+        let r = req ?? PendingChangePageReq {}
+        let w = store.window(pending_change_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        PendingChangePageResult { items: store.rows_of<PendingChange>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_get(sid: str) -> Share fails { rpcbin.Fault } { store.get<Share>(sid)? }
+    fn share_set(data: Share) -> str fails { rpcbin.Fault } { store.set<Share>(data)? }
+    fn share_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Share>(sid)? }
+    fn share_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Share>()? }
+    fn share_list_full() -> std.Vec<Share> fails { rpcbin.Fault } { store.all<Share>()? }
+    fn share_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Share>(sid)? }
+    fn share_find(params: std.Option<ShareFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { share_found("find", params)? }
+    fn share_page(req: std.Option<SharePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? SharePageReq {}
+        let w = store.window(share_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_page_full(req: std.Option<SharePageReq>) -> SharePageResult fails { rpcbin.Fault } {
+        let r = req ?? SharePageReq {}
+        let w = store.window(share_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        SharePageResult { items: store.rows_of<Share>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_change_get(sid: str) -> ShareChange fails { rpcbin.Fault } { store.get<ShareChange>(sid)? }
+    fn share_change_set(data: ShareChange) -> str fails { rpcbin.Fault } { store.set<ShareChange>(data)? }
+    fn share_change_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<ShareChange>(sid)? }
+    fn share_change_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<ShareChange>()? }
+    fn share_change_list_full() -> std.Vec<ShareChange> fails { rpcbin.Fault } { store.all<ShareChange>()? }
+    fn share_change_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<ShareChange>(sid)? }
+    fn share_change_find(params: std.Option<ShareChangeFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { share_change_found("find", params)? }
+    fn share_change_page(req: std.Option<ShareChangePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? ShareChangePageReq {}
+        let w = store.window(share_change_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_change_page_full(req: std.Option<ShareChangePageReq>) -> ShareChangePageResult fails { rpcbin.Fault } {
+        let r = req ?? ShareChangePageReq {}
+        let w = store.window(share_change_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        ShareChangePageResult { items: store.rows_of<ShareChange>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_held_get(sid: str) -> ShareHeld fails { rpcbin.Fault } { store.get<ShareHeld>(sid)? }
+    fn share_held_set(data: ShareHeld) -> str fails { rpcbin.Fault } { store.set<ShareHeld>(data)? }
+    fn share_held_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<ShareHeld>(sid)? }
+    fn share_held_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<ShareHeld>()? }
+    fn share_held_list_full() -> std.Vec<ShareHeld> fails { rpcbin.Fault } { store.all<ShareHeld>()? }
+    fn share_held_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<ShareHeld>(sid)? }
+    fn share_held_find(params: std.Option<ShareHeldFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { share_held_found("find", params)? }
+    fn share_held_page(req: std.Option<ShareHeldPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? ShareHeldPageReq {}
+        let w = store.window(share_held_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_held_page_full(req: std.Option<ShareHeldPageReq>) -> ShareHeldPageResult fails { rpcbin.Fault } {
+        let r = req ?? ShareHeldPageReq {}
+        let w = store.window(share_held_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        ShareHeldPageResult { items: store.rows_of<ShareHeld>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_refusal_get(sid: str) -> ShareRefusal fails { rpcbin.Fault } { store.get<ShareRefusal>(sid)? }
+    fn share_refusal_set(data: ShareRefusal) -> str fails { rpcbin.Fault } { store.set<ShareRefusal>(data)? }
+    fn share_refusal_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<ShareRefusal>(sid)? }
+    fn share_refusal_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<ShareRefusal>()? }
+    fn share_refusal_list_full() -> std.Vec<ShareRefusal> fails { rpcbin.Fault } { store.all<ShareRefusal>()? }
+    fn share_refusal_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<ShareRefusal>(sid)? }
+    fn share_refusal_find(params: std.Option<ShareRefusalFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { share_refusal_found("find", params)? }
+    fn share_refusal_page(req: std.Option<ShareRefusalPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? ShareRefusalPageReq {}
+        let w = store.window(share_refusal_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn share_refusal_page_full(req: std.Option<ShareRefusalPageReq>) -> ShareRefusalPageResult fails { rpcbin.Fault } {
+        let r = req ?? ShareRefusalPageReq {}
+        let w = store.window(share_refusal_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        ShareRefusalPageResult { items: store.rows_of<ShareRefusal>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn shared_copy_get(sid: str) -> SharedCopy fails { rpcbin.Fault } { store.get<SharedCopy>(sid)? }
+    fn shared_copy_set(data: SharedCopy) -> str fails { rpcbin.Fault } { store.set<SharedCopy>(data)? }
+    fn shared_copy_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<SharedCopy>(sid)? }
+    fn shared_copy_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<SharedCopy>()? }
+    fn shared_copy_list_full() -> std.Vec<SharedCopy> fails { rpcbin.Fault } { store.all<SharedCopy>()? }
+    fn shared_copy_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<SharedCopy>(sid)? }
+    fn shared_copy_find(params: std.Option<SharedCopyFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { shared_copy_found("find", params)? }
+    fn shared_copy_page(req: std.Option<SharedCopyPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? SharedCopyPageReq {}
+        let w = store.window(shared_copy_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn shared_copy_page_full(req: std.Option<SharedCopyPageReq>) -> SharedCopyPageResult fails { rpcbin.Fault } {
+        let r = req ?? SharedCopyPageReq {}
+        let w = store.window(shared_copy_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        SharedCopyPageResult { items: store.rows_of<SharedCopy>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

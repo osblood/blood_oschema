@@ -1,0 +1,164 @@
+/// Written by `oschema` from the schema of `todo`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `todo_rules.blood`.
+namespace planner.todo
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("todo_list_sid", "str"), ("title", "str"), ("done", "bool"), ("priority", "str"), ("tags", "str"), ("name", "str")]
+}
+
+impl store.Row for Todo {
+    fn domain() -> str { "todo" }
+    fn kind() -> str { "todo" }
+    fn title() -> str { "Todo" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("title", x.title)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("todo_list_sid", x.todo_list_sid),
+            store.word_cell("title", x.title),
+            store.flag_cell("done", x.done),
+            store.word_cell("priority", store.word(x.priority)),
+            store.list_cell("tags", [v.clone() for v in x.tags]),
+        ]
+    }
+    fn points(x: Self) -> std.Vec<store.Point> {
+        [
+            store.Point { field: "todo_list_sid", domain: "todo", kind: "todo_list", title: "TodoList", sids: [x.todo_list_sid.clone()] },
+        ]
+    }
+}
+
+priv fn todo_kept(x: Todo, f: TodoFindParams) -> bool {
+    if f.todo_list_sid is .Some(q) && !(q.passes(x.todo_list_sid)) { return false }
+    if f.title is .Some(q) && !(q.passes(x.title)) { return false }
+    if f.done is .Some(q) && !(q.passes(x.done)) { return false }
+    if f.priority is .Some(q) && !(q.passes(store.word(x.priority))) { return false }
+    if f.tags is .Some(q) {
+        let any = false
+        for v in x.tags { if q.passes(v) { any = true } }
+        if !any { return false }
+    }
+    true
+}
+
+priv fn todo_looked_up(f: TodoFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.todo_list_sid is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("todo_list_sid", v)) }
+    if f.title is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("title", v)) }
+    if f.priority is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("priority", v)) }
+    if f.tags is .Some(q) && q.exact() is .Some(v) { out.push(store.list_cell("tags", [v.clone()])) }
+    out
+}
+
+priv fn todo_found(verb: str, given: std.Option<TodoFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? TodoFindParams {}
+    if f.body is .Some(_) { fail store.not_indexed(verb, "Todo", "body") }
+    let every = f.todo_list_sid is .None && f.title is .None && f.body is .None && f.done is .None && f.priority is .None && f.tags is .None
+    store.matching<Todo>(verb, every, todo_looked_up(f)) { x => todo_kept(x, f) }?
+}
+
+impl store.Row for TodoList {
+    fn domain() -> str { "todo" }
+    fn kind() -> str { "todo_list" }
+    fn title() -> str { "TodoList" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("name", x.name)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("name", x.name),
+        ]
+    }
+    fn holders() -> std.Vec<store.Holder> {
+        [
+            store.Holder { domain: "todo", kind: "todo", title: "Todo", field: "todo_list_sid", list: false },
+        ]
+    }
+}
+
+priv fn todo_list_kept(x: TodoList, f: TodoListFindParams) -> bool {
+    if f.name is .Some(q) && !(q.passes(x.name)) { return false }
+    true
+}
+
+priv fn todo_list_looked_up(f: TodoListFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.name is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("name", v)) }
+    out
+}
+
+priv fn todo_list_found(verb: str, given: std.Option<TodoListFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? TodoListFindParams {}
+    if f.description is .Some(_) { fail store.not_indexed(verb, "TodoList", "description") }
+    if f.color is .Some(_) { fail store.not_indexed(verb, "TodoList", "color") }
+    let every = f.name is .None && f.description is .None && f.color is .None
+    store.matching<TodoList>(verb, every, todo_list_looked_up(f)) { x => todo_list_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<Todo>()? {
+        store.index_all<Todo>()?
+        store.index_all<TodoList>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer TodoRows.Stored: TodoRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn todo_get(sid: str) -> Todo fails { rpcbin.Fault } { store.get<Todo>(sid)? }
+    fn todo_set(data: Todo) -> str fails { rpcbin.Fault } { store.set<Todo>(data)? }
+    fn todo_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Todo>(sid)? }
+    fn todo_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Todo>()? }
+    fn todo_list_full() -> std.Vec<Todo> fails { rpcbin.Fault } { store.all<Todo>()? }
+    fn todo_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Todo>(sid)? }
+    fn todo_find(params: std.Option<TodoFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { todo_found("find", params)? }
+    fn todo_page(req: std.Option<TodoPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? TodoPageReq {}
+        let w = store.window(todo_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn todo_page_full(req: std.Option<TodoPageReq>) -> TodoPageResult fails { rpcbin.Fault } {
+        let r = req ?? TodoPageReq {}
+        let w = store.window(todo_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        TodoPageResult { items: store.rows_of<Todo>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn todo_list_get(sid: str) -> TodoList fails { rpcbin.Fault } { store.get<TodoList>(sid)? }
+    fn todo_list_set(data: TodoList) -> str fails { rpcbin.Fault } { store.set<TodoList>(data)? }
+    fn todo_list_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<TodoList>(sid)? }
+    fn todo_list_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<TodoList>()? }
+    fn todo_list_list_full() -> std.Vec<TodoList> fails { rpcbin.Fault } { store.all<TodoList>()? }
+    fn todo_list_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<TodoList>(sid)? }
+    fn todo_list_find(params: std.Option<TodoListFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { todo_list_found("find", params)? }
+    fn todo_list_page(req: std.Option<TodoListPageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? TodoListPageReq {}
+        let w = store.window(todo_list_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn todo_list_page_full(req: std.Option<TodoListPageReq>) -> TodoListPageResult fails { rpcbin.Fault } {
+        let r = req ?? TodoListPageReq {}
+        let w = store.window(todo_list_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        TodoListPageResult { items: store.rows_of<TodoList>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

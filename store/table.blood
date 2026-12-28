@@ -1,0 +1,320 @@
+/// The tables of an OSIS store in SQLite, as `hero_osis_db_client` lays them out:
+///
+/// | Table | Holds |
+/// |---|---|
+/// | `osis_kv` | a row as OBIN, under `osis:<service>:<type>:<sid>`; the last sid of each writer |
+/// | `osis_kv_set` | the sids of each type |
+/// | `osis_ix_dbs` | the index of each domain, by name |
+/// | `osis_ix_<n>_doc`, `_list` | the values of the `@index` fields |
+///
+/// A row and its index are written in one transaction, so no reader sees one without the other.
+namespace store
+
+/// Whose rows a call works on: the service, and the vault of its caller (`X-VID`; 0 is the main one).
+pub service Place {
+    fn service() -> str
+    fn vault() -> u64
+}
+
+pub layer Place.Is(name: str, number: u64): Place {
+    fn service() -> str { name.clone() }
+    fn vault() -> u64 { number }
+}
+
+/// The value of one `@index` field: one value, or those of a list.
+pub struct Cell { pub field: str, pub one: sql.Val = .Null, pub many: Vec<str> = [] }
+
+pub fn broken(e: sql.Error) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32603, text: "storage error: $e" } }
+
+pub fn refused(text: str) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32602, text: text.clone() } }
+
+pub fn refused_as(text: str, data: str) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32602, text: text.clone(), data: .Some(data.clone()) } }
+
+priv const TABLES: str = "
+CREATE TABLE IF NOT EXISTS osis_kv (
+    id    INTEGER PRIMARY KEY,
+    db    INTEGER NOT NULL,
+    key   TEXT    NOT NULL,
+    value BLOB    NOT NULL,
+    UNIQUE (db, key)
+);
+CREATE TABLE IF NOT EXISTS osis_kv_set (
+    db     INTEGER NOT NULL,
+    key    TEXT    NOT NULL,
+    member TEXT    NOT NULL,
+    PRIMARY KEY (db, key, member)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS osis_ix_dbs (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT    NOT NULL UNIQUE,
+    schema   TEXT    NOT NULL,
+    live     INTEGER NOT NULL DEFAULT 0,
+    opstamp  INTEGER NOT NULL DEFAULT 0,
+    analyzed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS osis_ix_multi (
+    db    INTEGER NOT NULL,
+    field INTEGER NOT NULL,
+    PRIMARY KEY (db, field)
+) WITHOUT ROWID;
+"
+
+pub fn make_tables() needs { sql.Db } fails { sql.Error } { sql.exec_script(TABLES)? }
+
+// Keys.
+
+/// `osis:hero_planner:card`, and in vault 3 `osis:hero_planner:c3:card`.
+priv fn key_of(kind: str) -> str needs { Place } {
+    let v = Place.vault()
+    if v == 0 { "osis:${Place.service()}:$kind" } else { "osis:${Place.service()}:c$v:$kind" }
+}
+
+priv fn index_name(domain: str) -> str needs { Place } {
+    let v = Place.vault()
+    if v == 0 { "${Place.service()}_$domain" } else { "${Place.service()}_${domain}_c$v" }
+}
+
+pub fn read_key(key: str) -> Option<Vec<u8>> needs { sql.Db } fails { sql.Error } { sql"SELECT value FROM osis_kv WHERE db = 0 AND key = $key".scalar_opt<Vec<u8>>()? }
+
+pub fn write_key(key: str, value: Vec<u8>) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT INTO osis_kv (db, key, value) VALUES (0, $key, $value) ON CONFLICT (db, key) DO UPDATE SET value = excluded.value".exec()?
+}
+
+pub fn row_in(kind: str, sid: str) -> Option<Vec<u8>> needs { sql.Db, Place } fails { sql.Error } { read_key("${key_of(kind)}:$sid")? }
+
+pub fn is_there(kind: str, sid: str) -> bool needs { sql.Db, Place } fails { sql.Error } {
+    let key = "${key_of(kind)}:$sid"
+    sql"SELECT 1 FROM osis_kv WHERE db = 0 AND key = $key".scalar_opt<i64>()? is .Some(_)
+}
+
+/// Every sid of a type, by its text.
+pub fn sids_in(kind: str) -> Vec<str> needs { sql.Db, Place } fails { sql.Error } {
+    let key = key_of(kind)
+    [m.name.clone() for m in sql"SELECT member AS name FROM osis_kv_set WHERE db = 0 AND key = $key ORDER BY member".query_as<Name>()?]
+}
+
+/// All rows of a type at once, by the text of their sid.
+pub fn rows_in(kind: str) -> Vec<(str, Vec<u8>)> needs { sql.Db, Place } fails { sql.Error } {
+    let from = "${key_of(kind)}:"
+    let upto = "${key_of(kind)};"
+    [(r.name[from.len()..r.name.len()].clone(), r.value.clone()) for r in sql"SELECT key AS name, value FROM osis_kv WHERE db = 0 AND key >= $from AND key < $upto ORDER BY key".query_as<Pair>()? if !r.name[from.len()..r.name.len()].contains(":")]
+}
+
+@derive(sql.Row) priv struct Name { priv name: str }
+@derive(sql.Row) priv struct Pair { priv name: str, priv value: Vec<u8> }
+@derive(sql.Row) priv struct Id { priv id: i64 }
+
+// Sids.
+
+/// Every writer has its own two signs at the end of a sid, so two writers never make the same one.
+priv const STRIDE: u64 = 1296
+/// 36^6: a sid has at most six signs.
+priv const ALL_SIDS: u64 = 2176782336
+
+pub fn need_sid(sid: str) fails { rpcbin.Fault } { if rpcbin.number_of(sid) is .None { fail refused("bad sid: $sid") } }
+
+priv fn number_at(key: str) -> u64 needs { sql.Db } fails { sql.Error } {
+    if read_key(key)? is .Some(b) { std.text.parse_u64((std.text.from_utf8(b) ?? "").trim()) ?? 0 } else { 0 }
+}
+
+priv fn count_up(key: str) -> u64 needs { sql.Db } fails { sql.Error } {
+    let n = number_at(key)? + 1
+    write_key(key, std.bytes.of_str("$n"))?
+    n
+}
+
+/// The slots of the writer `default`, who is made when the store has none.
+priv fn slots() -> Vec<u64> needs { sql.Db } fails { sql.Error, rpcbin.Fault } {
+    let key = "osis:_meta:user:default"
+    if read_key(key)? is .Some(b) {
+        let out: Vec<u64> = []
+        for line in (std.text.from_utf8(b) ?? "").split("\n") {
+            let at = line.find("=") ?? 0
+            let (name, value) = (line[0..at].trim().clone(), line[if at > 0 { at + 1 } else { 0 }..line.len()].trim().clone())
+            if name == "can_write" && value != "true" { fail refused("cannot create a row: the writer `default` may not write") }
+            if name == "writer" { out.push(std.text.parse_u64(value) ?? 0) }
+            if name == "more_writers" { let inner = value[1..value.len() - 1].clone(); for x in inner.split(",") { out.push(std.text.parse_u64(x.trim()) ?? 0) } }
+        }
+        return [s for s in out if s > 0]
+    }
+    let id = 999 + count_up("osis:_meta:user:_seq:id")?
+    let slot = count_up("osis:_meta:user:_seq:writer")?
+    if slot >= STRIDE { fail refused("cannot create a row: every writer slot of this store is given") }
+    write_key(key, std.bytes.of_str("id = $id\nname = \"default\"\ncan_write = true\nwriter = $slot\n"))?
+    let _ = sql"INSERT OR IGNORE INTO osis_kv_set (db, key, member) VALUES (0, 'osis:_meta:user', 'default')".exec()?
+    [slot]
+}
+
+/// A sid that was never given before. The last one is written down with the row.
+pub fn new_sid(kind: str) -> str needs { sql.Db, Place } fails { sql.Error, rpcbin.Fault } {
+    for slot in slots()? {
+        let two = rpcbin.sid_of(slot)
+        let key = "${key_of(kind)}:_seq:${two[2..4]}"
+        let last = number_at(key)?
+        // The first one of this writer comes after all that is there.
+        if last == 0 { for s in sids_in(kind)? { if rpcbin.number_of(s) is .Some(n) && n > last { last = n } } }
+        let next = if last < slot { slot } else { ((last - slot) / STRIDE + 1) * STRIDE + slot }
+        while next < ALL_SIDS && is_there(kind, rpcbin.sid_of(next))? { next += STRIDE }
+        if next >= ALL_SIDS { continue }
+        write_key(key, std.bytes.of_str("$next"))?
+        return rpcbin.sid_of(next)
+    }
+    fail refused("cannot create a `$kind`: its writer has no sids left")
+}
+
+// The index.
+
+@derive(std.Json)
+priv struct Column {
+    priv name: str,
+    priv field_type: str,
+    priv stored: bool = true,
+    priv indexed: bool = true,
+    priv fast: bool = false,
+    priv tokenizer: str = "default",
+}
+
+@derive(sql.Row) priv struct Index { priv id: i64, priv schema: str }
+
+priv fn index_of(domain: str) -> Option<Index> needs { sql.Db, Place } fails { sql.Error } {
+    let name = index_name(domain)
+    sql"SELECT id, schema FROM osis_ix_dbs WHERE name = $name".query_opt<Index>()?
+}
+
+priv fn columns(i: Index) -> Vec<Column> fails { sql.Error } { try { std.json.decode<Vec<Column>>(i.schema)? } catch { _ => fail sql.Error.Decode } }
+
+priv fn doc(id: i64) -> sql.Query { sql.ident("osis_ix_${id}_doc") }
+priv fn list(id: i64) -> sql.Query { sql.ident("osis_ix_${id}_list") }
+
+/// Letters and digits, for the name of an index.
+priv fn plain(name: str) -> str {
+    let out = ""
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        out.push(if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') { name[i..i + 1] } else { "_" })
+    }
+    out
+}
+
+/// Makes the index of a domain. `fields`: the name and the kind of each `@index` field.
+priv fn make_index(domain: str, fields: Vec<(str, str)>) -> Index needs { sql.Db, Place } fails { sql.Error } {
+    let all: Vec<Column> = [Column { name: "sid", field_type: "str" }, Column { name: "_id", field_type: "str" }, Column { name: "_type", field_type: "str" }]
+    for (name, kind) in fields { all.push(Column { name: name.clone(), field_type: kind.clone(), fast: kind != "str" && kind != "bool" }) }
+    let schema = std.json.encode(all)
+    let name = index_name(domain)
+    let id = sql"INSERT INTO osis_ix_dbs (name, schema) VALUES ($name, $schema) RETURNING id".returning_one<Id>()?.id
+    let t = "osis_ix_$id"
+    let cols = "osis_docid INTEGER PRIMARY KEY"
+    let more: Vec<str> = []
+    for i in 0..all.len() {
+        let c = all[i].clone()
+        let kind = match c.field_type { "u64" => "", "i64" => " INTEGER", "f64" => " REAL", "bool" => " BOOLEAN", _ => " TEXT" }
+        cols.push(", \"${c.name}\"$kind")
+        more.push("CREATE INDEX ${t}_i${i}_${plain(c.name)} ON ${t}_doc (\"${c.name}\")")
+    }
+    for i in 3..all.len() { more.push("CREATE INDEX ${t}_ti${i}_${plain(all[i].name)} ON ${t}_doc (\"_type\", \"${all[i].name}\")") }
+    let _ = sql.frag("CREATE TABLE ${t}_doc ($cols)").exec()?
+    for m in more { let _ = sql.frag(m).exec()? }
+    let _ = sql.frag("CREATE TABLE ${t}_list (docid INTEGER NOT NULL, field INTEGER NOT NULL, pos INTEGER NOT NULL, value TEXT, PRIMARY KEY (docid, field, pos)) WITHOUT ROWID").exec()?
+    let _ = sql.frag("CREATE INDEX ${t}_list_v ON ${t}_list (field, value, docid)").exec()?
+    Index { id, schema }
+}
+
+/// The index of a domain, made or made again when it lacks a field. True: it is empty now, and every
+/// row must be put in it.
+pub fn open_index(domain: str, fields: Vec<(str, str)>) -> bool needs { sql.Db, Place } fails { sql.Error } {
+    if index_of(domain)? is .Some(i) {
+        let has = [c.name.clone() for c in columns(i)?]
+        let whole = true
+        for (name, _) in fields { if !has.contains(name) { whole = false } }
+        if whole { return false }
+        let _ = sql"DROP TABLE ${doc(i.id)}".exec()?
+        let _ = sql"DROP TABLE ${list(i.id)}".exec()?
+        let _ = sql"DELETE FROM osis_ix_multi WHERE db = ${i.id}".exec()?
+        let _ = sql"DELETE FROM osis_ix_dbs WHERE id = ${i.id}".exec()?
+    }
+    let _ = make_index(domain, fields)?
+    true
+}
+
+priv fn take_out(i: Index, kind: str, sid: str) -> i64 needs { sql.Db } fails { sql.Error } {
+    let id = "$kind:$sid"
+    let olds = sql"SELECT osis_docid AS id FROM ${doc(i.id)} WHERE _id = $id".query_as<Id>()?
+    for o in olds {
+        let _ = sql"DELETE FROM ${doc(i.id)} WHERE osis_docid = ${o.id}".exec()?
+        let _ = sql"DELETE FROM ${list(i.id)} WHERE docid = ${o.id}".exec()?
+    }
+    olds.len().to_i64()
+}
+
+priv fn put_in(domain: str, fields: Vec<(str, str)>, kind: str, sid: str, cells: Vec<Cell>) needs { sql.Db, Place } fails { sql.Error } {
+    // A vault gets its index with its first row.
+    let i = if index_of(domain)? is .Some(x) { x } else { make_index(domain, fields)? }
+    let gone = take_out(i, kind, sid)?
+    let id = "$kind:$sid"
+    let names: Vec<str> = ["sid", "_id", "_type"]
+    let values: Vec<sql.Val> = [sql.text(sid), sql.text(id), sql.text(kind)]
+    for c in cells { if c.one != sql.Val.Null { names.push(c.field.clone()); values.push(c.one.clone()) } }
+    let into = std.text.join(["\"$n\"" for n in names], ", ")
+    let row = sql"INSERT INTO ${doc(i.id)} (${sql.frag(into)}) VALUES (${sql.list(values)}) RETURNING osis_docid AS id".returning_one<Id>()?.id
+    let lists = [c.clone() for c in cells if c.many.len() > 0]
+    if lists.len() > 0 {
+        let all = [c.name.clone() for c in columns(i)?]
+        for c in lists {
+            let place: i64 = 0
+            for k in 0..all.len() { if all[k] == c.field { place = k.to_i64() } }
+            let _ = sql"INSERT OR IGNORE INTO osis_ix_multi (db, field) VALUES (${i.id}, $place)".exec()?
+            for k in 0..c.many.len() {
+                let _ = sql"INSERT INTO ${list(i.id)} (docid, field, pos, value) VALUES ($row, $place, ${k.to_i64()}, ${c.many[k]})".exec()?
+            }
+        }
+    }
+    let _ = sql"UPDATE osis_ix_dbs SET live = live + 1 - $gone, opstamp = opstamp + 2 WHERE id = ${i.id}".exec()?
+}
+
+/// Writes a row with its place in the list of its type and in the index.
+pub fn put_row(domain: str, fields: Vec<(str, str)>, kind: str, sid: str, value: Vec<u8>, cells: Vec<Cell>) needs { sql.Db, Place } fails { sql.Error } {
+    write_key("${key_of(kind)}:$sid", value)?
+    let key = key_of(kind)
+    let _ = sql"INSERT OR IGNORE INTO osis_kv_set (db, key, member) VALUES (0, $key, $sid)".exec()?
+    if fields.len() > 0 { put_in(domain, fields, kind, sid, cells)? }
+}
+
+/// Puts a row that is in the store in a new index.
+pub fn index_row(domain: str, fields: Vec<(str, str)>, kind: str, sid: str, cells: Vec<Cell>) needs { sql.Db, Place } fails { sql.Error } { put_in(domain, fields, kind, sid, cells)? }
+
+pub fn drop_row(domain: str, kind: str, sid: str) needs { sql.Db, Place } fails { sql.Error } {
+    let key = key_of(kind)
+    let whole = "$key:$sid"
+    let _ = sql"DELETE FROM osis_kv WHERE db = 0 AND key = $whole".exec()?
+    let _ = sql"DELETE FROM osis_kv_set WHERE db = 0 AND key = $key AND member = $sid".exec()?
+    if index_of(domain)? is .Some(i) {
+        let gone = take_out(i, kind, sid)?
+        if gone > 0 { let _ = sql"UPDATE osis_ix_dbs SET live = live - $gone, opstamp = opstamp + 1 WHERE id = ${i.id}".exec()? }
+    }
+}
+
+/// The sids of the rows whose fields have these values, in the order they were last written. A list
+/// field has a value when one of its elements is it.
+pub fn holders(domain: str, kind: str, where: Vec<Cell>) -> Vec<str> needs { sql.Db, Place } fails { sql.Error } {
+    let .Some(i) = index_of(domain)? else { return [] }
+    let conds: Vec<sql.Query> = [sql"_type = $kind"]
+    for c in where {
+        if c.many.len() == 0 { conds.push(sql"${sql.ident(c.field)} = ${c.one}"); continue }
+        let place: i64 = 0
+        let all = columns(i)?
+        for k in 0..all.len() { if all[k].name == c.field { place = k.to_i64() } }
+        conds.push(sql"osis_docid IN (SELECT docid FROM ${list(i.id)} WHERE field = $place AND value = ${c.many[0]})")
+    }
+    [n.name.clone() for n in sql"SELECT sid AS name FROM ${doc(i.id)} WHERE ${sql.and_all(conds)} ORDER BY osis_docid".query_as<Name>()?]
+}
+
+/// The sids of the rows with these values, each with the text of one more field.
+pub fn texts_of(domain: str, kind: str, field: str, where: Vec<Cell>) -> Vec<(str, str)> needs { sql.Db, Place } fails { sql.Error } {
+    let .Some(i) = index_of(domain)? else { return [] }
+    let conds: Vec<sql.Query> = [sql"_type = $kind", sql"${sql.ident(field)} IS NOT NULL"]
+    for c in where { conds.push(sql"${sql.ident(c.field)} = ${c.one}") }
+    [(n.name.clone(), n.text.clone()) for n in sql"SELECT sid AS name, ${sql.ident(field)} AS text FROM ${doc(i.id)} WHERE ${sql.and_all(conds)} ORDER BY osis_docid".query_as<Texts>()?]
+}
+
+@derive(sql.Row) priv struct Texts { priv name: str, priv text: str }

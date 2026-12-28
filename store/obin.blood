@@ -1,0 +1,390 @@
+/// OBIN v2: how a row stands in the store, byte for byte as `herolib_oschema::dump_obin` writes it.
+/// Every value starts with a tag. A field is one byte, a hash of its name, so fields can come, go
+/// and change places. Unlike the packed form of a call, a row can be read by a later schema.
+namespace store
+
+/// Where reading is.
+pub struct In { priv bytes: Vec<u8>, priv at: u64 }
+
+/// Where each field of a type stands in a row; 0: it is not there.
+pub struct Places { priv at: Vec<u64> }
+
+pub struct Obin.Attrs {
+    /// How a word is written, when that is not its name in small letters.
+    pub word: str = "",
+}
+
+@deriver(derive_obin, attrs: Obin.Attrs, uses: [Places, open_struct, put_struct, field_put, inner_put, inner_count, field_get, field_none, put_word, get_word, rpcbin.Malformed])
+pub trait Obin {
+    fn put(x: Self, mut out: Vec<u8>)
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed }
+    /// What a field is in a row from before there was that field.
+    fn none() -> Self
+    /// Whether there is nothing to write: an optional field without a value.
+    fn absent(x: Self) -> bool { false }
+}
+
+priv fn bad<T>(what: str) -> T fails { rpcbin.Malformed } { fail rpcbin.Malformed { what: what.clone() } }
+
+priv fn In.byte(mut r: In) -> u64 fails { rpcbin.Malformed } {
+    if r.at >= r.bytes.len() { return bad<u64>("cut")? }
+    r.at += 1
+    r.bytes[r.at - 1].to_u64()
+}
+
+priv fn In.varint(mut r: In) -> u64 fails { rpcbin.Malformed } {
+    let v: u64 = 0
+    for i in 0..10 {
+        let b = r.byte()?
+        if i == 9 && b > 1 { return bad<u64>("a number above u64")? }
+        v |= (b & 127) << (7 * i)
+        if b < 128 { return v }
+    }
+    bad<u64>("a number that is too long")?
+}
+
+/// A number of things or bytes that must still come.
+priv fn In.count(mut r: In) -> u64 fails { rpcbin.Malformed } {
+    let n = r.varint()?
+    if n > r.bytes.len() - r.at { return bad<u64>("a length past the end")? }
+    n
+}
+
+priv fn In.pass(mut r: In, n: u64) fails { rpcbin.Malformed } {
+    if n > r.bytes.len() - r.at { return bad<()>("cut")? }
+    r.at += n
+}
+
+/// The length behind a tag that may carry it: `fix` and up, or `long` with a number behind it.
+priv fn In.length(mut r: In, tag: u64, fix: u64, most: u64, long: u64) -> Option<u64> fails { rpcbin.Malformed } {
+    if tag >= fix && tag <= fix + most { .Some(tag - fix) } else if tag == long { .Some(r.count()?) } else { .None }
+}
+
+/// Goes past one value of any kind.
+priv fn In.skip(mut r: In, depth: u64) fails { rpcbin.Malformed } {
+    if depth > 64 { return bad<()>("values too deep in each other")? }
+    let tag = r.byte()?
+    if tag < 0x80 || tag >= 0xe0 || (tag >= 0xc0 && tag <= 0xc2) { return () }
+    if r.length(tag, 0x80, 31, 0xc7)? is .Some(n) { return r.pass(n)? }
+    if tag == 0xc8 { let n = r.count()?; return r.pass(n)? }
+    if tag == 0xc3 || tag == 0xc4 { let _ = r.varint()?; return () }
+    if tag == 0xc5 { return r.pass(4)? }
+    if tag == 0xc6 { return r.pass(8)? }
+    if r.length(tag, 0xa0, 15, 0xc9)? is .Some(n) { for _ in 0..n { r.skip(depth + 1)? }; return () }
+    if r.length(tag, 0xb0, 15, 0xca)? is .Some(n) { for _ in 0..2 * n { r.skip(depth + 1)? }; return () }
+    if r.length(tag, 0xd0, 15, 0xcb)? is .Some(n) { for _ in 0..n { r.pass(1)?; r.skip(depth + 1)? }; return () }
+    // A variant: its place, its hash, and what it holds.
+    let _ = r.varint()?
+    r.pass(1)?
+    if tag == 0xcd { r.skip(depth + 1)? }
+    if tag == 0xce { let n = r.count()?; for _ in 0..n { r.skip(depth + 1)? } }
+    if tag == 0xcf { let n = r.count()?; for _ in 0..n { r.pass(1)?; r.skip(depth + 1)? } }
+}
+
+priv fn put_varint(mut out: Vec<u8>, value: u64) { rpcbin.put_varint(mut out, value) }
+
+priv fn put_length(mut out: Vec<u8>, fix: u64, most: u64, long: u64, n: u64) {
+    if n <= most { out.push((fix + n).to_u8()) } else { out.push(long.to_u8()); put_varint(mut out, n) }
+}
+
+priv fn put_uint(mut out: Vec<u8>, v: u64) {
+    if v < 128 { out.push(v.to_u8()) } else { out.push(0xc3); put_varint(mut out, v) }
+}
+
+priv fn put_int(mut out: Vec<u8>, v: i64) {
+    if v >= 0 { put_uint(mut out, v.to_u64()) } else if v >= -32 { out.push((256 + v).to_u8()) } else { out.push(0xc4); put_varint(mut out, (-1 - v).to_u64()) }
+}
+
+priv fn In.int(mut r: In) -> i64 fails { rpcbin.Malformed } {
+    let tag = r.byte()?
+    if tag < 0x80 { return tag.to_i64() }
+    if tag >= 0xe0 { return tag.to_i64() - 256 }
+    if tag != 0xc3 && tag != 0xc4 { return bad<i64>("a number was expected")? }
+    let v = r.varint()?
+    if v > 9223372036854775807 { return bad<i64>("a number above i64")? }
+    if tag == 0xc3 { v.to_i64() } else { -1 - v.to_i64() }
+}
+
+priv fn In.uint(mut r: In, most: u64) -> u64 fails { rpcbin.Malformed } {
+    let tag = r.byte()?
+    let v = if tag < 0x80 { tag } else if tag == 0xc3 { r.varint()? } else { bad<u64>("a number from 0 was expected")? }
+    if v > most { return bad<u64>("$v is more than $most")? }
+    v
+}
+
+priv fn In.within(mut r: In, least: i64, most: i64) -> i64 fails { rpcbin.Malformed } {
+    let v = r.int()?
+    if v < least || v > most { return bad<i64>("$v is not from $least to $most")? }
+    v
+}
+
+/// FNV-1a of a name, folded to one byte.
+pub fn name_hash(name: str) -> u64 {
+    let h: u64 = 0x811c9dc5
+    for i in 0..name.len() { h = ((h ^ name.byte(i).to_u64()) * 0x01000193) & 0xffffffff }
+    (h ^ (h >> 8) ^ (h >> 16) ^ (h >> 24)) & 255
+}
+
+// What a derived type calls. `hashes` holds the hash of each field, two signs for each.
+
+priv fn sign(c: u8) -> u64 { if c >= 'a' { (c - 'a').to_u64() + 10 } else { (c - '0').to_u64() } }
+
+priv fn hash_at(hashes: str, i: u64) -> u64 { sign(hashes.byte(2 * i)) * 16 + sign(hashes.byte(2 * i + 1)) }
+
+/// Finds where each field of a row stands, and ends behind the row. A field that no type has now is
+/// passed over. Two fields with one hash are told apart by their order.
+pub fn open_struct(mut r: In, hashes: str) -> Places fails { rpcbin.Malformed } {
+    let fields = hashes.len() / 2
+    let out = Places { at: Vec.filled(fields, 0) }
+    let tag = r.byte()?
+    let .Some(n) = r.length(tag, 0xd0, 15, 0xcb)? else { return bad<Places>("an object was expected")? }
+    let next: u64 = 0
+    for _ in 0..n {
+        let h = r.byte()?
+        for i in 0..fields {
+            let k = (next + i) % fields
+            if hash_at(hashes, k) == h { out.at[k] = r.at; next = k + 1; break }
+        }
+        r.skip(0)?
+    }
+    out
+}
+
+pub fn put_struct(mut out: Vec<u8>, fields: u64) { put_length(mut out, 0xd0, 15, 0xcb, fields) }
+
+pub fn field_put<T: Obin>(x: T, mut out: Vec<u8>, hash: u64) { out.push(hash.to_u8()); T.put(x, mut out) }
+
+/// A field of a type inside a row: Rust leaves it out when it has no value.
+pub fn inner_put<T: Obin>(x: T, mut out: Vec<u8>, hash: u64) { if !T.absent(x) { field_put(x, mut out, hash) } }
+
+pub fn inner_count<T: Obin>(x: T) -> u64 { if T.absent(x) { 0 } else { 1 } }
+
+pub fn field_get<T: Obin>(mut r: In, p: Places, i: u64) -> T fails { rpcbin.Malformed } {
+    if p.at[i] == 0 { return T.none() }
+    let behind = r.at
+    r.at = p.at[i]
+    let x: T = T.get(mut r)?
+    r.at = behind
+    x
+}
+
+pub fn field_none<T: Obin>() -> T { T.none() }
+
+pub fn put_word(mut out: Vec<u8>, place: u64, hash: u64) {
+    out.push(0xcc)
+    put_varint(mut out, place)
+    out.push(hash.to_u8())
+}
+
+/// The place of a word: as it was written when the hash agrees, or else the one word with that hash.
+pub fn get_word(mut r: In, hashes: str) -> u64 fails { rpcbin.Malformed } {
+    if r.byte()? != 0xcc { return bad<u64>("a word was expected")? }
+    let place = r.varint()?
+    let h = r.byte()?
+    let n = hashes.len() / 2
+    if place < n && hash_at(hashes, place) == h { return place }
+    let found: Vec<u64> = [i for i in 0..n if hash_at(hashes, i) == h]
+    if found.len() == 1 { found[0] } else { bad<u64>("a word that is not in the list")? }
+}
+
+impl Obin for bool {
+    fn put(x: Self, mut out: Vec<u8>) { out.push(if x { 0xc2 } else { 0xc1 }) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { match r.byte()? { 0xc1 => false, 0xc2 => true, _ => bad<bool>("a yes or no was expected")? } }
+    fn none() -> Self { false }
+}
+
+impl Obin for u8 {
+    fn put(x: Self, mut out: Vec<u8>) { put_uint(mut out, x.to_u64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.uint(255)?.to_u8() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for u16 {
+    fn put(x: Self, mut out: Vec<u8>) { put_uint(mut out, x.to_u64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.uint(65535)?.to_u16() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for u32 {
+    fn put(x: Self, mut out: Vec<u8>) { put_uint(mut out, x.to_u64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.uint(4294967295)?.to_u32() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for u64 {
+    fn put(x: Self, mut out: Vec<u8>) { put_uint(mut out, x) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.uint(18446744073709551615)? }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for i8 {
+    fn put(x: Self, mut out: Vec<u8>) { put_int(mut out, x.to_i64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.within(-128, 127)?.to_i8() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for i16 {
+    fn put(x: Self, mut out: Vec<u8>) { put_int(mut out, x.to_i64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.within(-32768, 32767)?.to_i16() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for i32 {
+    fn put(x: Self, mut out: Vec<u8>) { put_int(mut out, x.to_i64()) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.within(-2147483648, 2147483647)?.to_i32() }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for i64 {
+    fn put(x: Self, mut out: Vec<u8>) { put_int(mut out, x) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.int()? }
+    fn none() -> Self { 0 }
+}
+
+impl Obin for rpcbin.Time {
+    fn put(x: Self, mut out: Vec<u8>) { put_int(mut out, x.secs) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { rpcbin.Time { secs: r.int()? } }
+    fn none() -> Self { rpcbin.Time { secs: 0 } }
+}
+
+priv fn put_bits(mut out: Vec<u8>, bits: u64, bytes: u64) { for i in 0..bytes { out.push(((bits >> (8 * i)) & 255).to_u8()) } }
+
+priv fn In.float(mut r: In) -> f64 fails { rpcbin.Malformed } {
+    let tag = r.byte()?
+    if tag < 0x80 || tag >= 0xe0 || tag == 0xc3 || tag == 0xc4 { r.at -= 1; return r.int()?.to_f64() }
+    if tag != 0xc5 && tag != 0xc6 { return bad<f64>("a number was expected")? }
+    let bits: u64 = 0
+    let n: u64 = if tag == 0xc5 { 4 } else { 8 }
+    for i in 0..n { bits |= r.byte()? << (8 * i) }
+    if tag == 0xc5 { std.f32.from_bits(bits.to_u32()).to_f64() } else { std.f64.from_bits(bits) }
+}
+
+impl Obin for f64 {
+    /// As `f32` when that loses nothing.
+    fn put(x: Self, mut out: Vec<u8>) {
+        let small = x.to_f32()
+        if x != x { out.push(0xc5); put_bits(mut out, 0x7fc00000, 4) } else if small.to_f64() == x { out.push(0xc5); put_bits(mut out, small.to_bits().to_u64(), 4) } else { out.push(0xc6); put_bits(mut out, x.to_bits(), 8) }
+    }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.float()? }
+    fn none() -> Self { 0.0 }
+}
+
+impl Obin for f32 {
+    fn put(x: Self, mut out: Vec<u8>) { out.push(0xc5); put_bits(mut out, if x != x { 0x7fc00000 } else { x.to_bits().to_u64() }, 4) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { r.float()?.to_f32() }
+    fn none() -> Self { 0.0 }
+}
+
+impl Obin for str {
+    fn put(x: Self, mut out: Vec<u8>) {
+        put_length(mut out, 0x80, 31, 0xc7, x.len())
+        for i in 0..x.len() { out.push(x.byte(i)) }
+    }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } {
+        let tag = r.byte()?
+        let .Some(n) = r.length(tag, 0x80, 31, 0xc7)? else { return bad<str>("text was expected")? }
+        let from = r.at
+        r.pass(n)?
+        std.text.from_utf8(r.bytes.slice(from, from + n)) ?? bad<str>("text that is not UTF-8")?
+    }
+    fn none() -> Self { "" }
+}
+
+impl <T: Obin> Obin for Vec<T> {
+    fn put(x: Self, mut out: Vec<u8>) {
+        put_length(mut out, 0xa0, 15, 0xc9, x.len())
+        for i in 0..x.len() { T.put(x[i], mut out) }
+    }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } {
+        let tag = r.byte()?
+        let .Some(n) = r.length(tag, 0xa0, 15, 0xc9)? else { return bad<Vec<T>>("a list was expected")? }
+        let out: Vec<T> = Vec.new()
+        for _ in 0..n { out.push(T.get(mut r)?) }
+        out
+    }
+    fn none() -> Self { Vec.new() }
+}
+
+priv fn bytes_before(a: Vec<u8>, b: Vec<u8>) -> std.Ordering {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n { if a[i] != b[i] { return if a[i] < b[i] { .Less } else { .Greater } } }
+    if a.len() == b.len() { .Equal } else if a.len() < b.len() { .Less } else { .Greater }
+}
+
+/// By the bytes of its keys, so one map is always the same bytes.
+impl <T: Obin> Obin for Map<str, T> {
+    fn put(x: Self, mut out: Vec<u8>) {
+        let keys: Vec<(Vec<u8>, str)> = []
+        for k in x.keys_view() { let b: Vec<u8> = []; Obin.put(k, mut b); keys.push((b, k.clone())) }
+        keys.sort_by() { a, b => bytes_before(a.0, b.0) }
+        put_length(mut out, 0xb0, 15, 0xca, keys.len())
+        for (b, k) in keys {
+            for c in b { out.push(c) }
+            if x.get_view(k) is .Some(v) { T.put(v, mut out) }
+        }
+    }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } {
+        let tag = r.byte()?
+        let .Some(n) = r.length(tag, 0xb0, 15, 0xca)? else { return bad<Map<str, T>>("a map was expected")? }
+        let out: Map<str, T> = Map.new()
+        for _ in 0..n {
+            let k: str = Obin.get(mut r)?
+            let v: T = T.get(mut r)?
+            let _ = out.insert(k, v)
+        }
+        out
+    }
+    fn none() -> Self { Map.new() }
+}
+
+impl <T: Obin> Obin for Option<T> {
+    fn put(x: Self, mut out: Vec<u8>) { match x { .Some(v) => T.put(v, mut out), .None => out.push(0xc0) } }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } {
+        if r.at < r.bytes.len() && r.bytes[r.at] == 0xc0 { r.at += 1; return .None }
+        .Some(T.get(mut r)?)
+    }
+    fn none() -> Self { .None }
+    fn absent(x: Self) -> bool { x is .None }
+}
+
+impl <T: Obin> Obin for Box<T> {
+    fn put(x: Self, mut out: Vec<u8>) { T.put(x.view(), mut out) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } { Box.new(T.get(mut r)?) }
+    fn none() -> Self { Box.new(T.none()) }
+}
+
+/// `ocur`: what and how much.
+impl <A: Obin, B: Obin> Obin for (A, B) {
+    fn put(x: Self, mut out: Vec<u8>) { out.push(0xa2); A.put(x.0, mut out); B.put(x.1, mut out) }
+    fn get(mut r: In) -> Self fails { rpcbin.Malformed } {
+        if r.byte()? != 0xa2 { return bad<(A, B)>("a pair was expected")? }
+        let a: A = A.get(mut r)?
+        let b: B = B.get(mut r)?
+        (a, b)
+    }
+    fn none() -> Self { (A.none(), B.none()) }
+}
+
+/// A row as it stands in the store. The Rust library packs a long one with brotli and reads both
+/// forms; the brotli of this Blood (0.0.25) can only unpack, so here a row is never packed.
+pub fn row_bytes<T: Obin>(x: T) -> Vec<u8> {
+    let out: Vec<u8> = [0xb2]
+    T.put(x, mut out)
+    out
+}
+
+/// A stored row without its packing.
+pub fn unpacked(bytes: Vec<u8>) -> Vec<u8> fails { rpcbin.Malformed } {
+    if bytes.len() == 0 || (bytes[0] != 0xb2 && bytes[0] != 0xb3) { return bad<Vec<u8>>("no OBIN row")? }
+    let body = bytes.slice(1, bytes.len())
+    let out: Vec<u8> = [0xb2]
+    for b in if bytes[0] == 0xb3 { brotli.decompress(body, brotli.DEFAULT_MAX_OUT) ?? bad<Vec<u8>>("brotli that cannot be read")? } else { body } { out.push(b) }
+    out
+}
+
+pub fn row_of<T: Obin>(bytes: Vec<u8>) -> T fails { rpcbin.Malformed } {
+    let r = In { bytes: unpacked(bytes)?, at: 1 }
+    let x: T = T.get(mut r)?
+    if r.at != r.bytes.len() { return bad<T>("bytes behind the row")? }
+    x
+}

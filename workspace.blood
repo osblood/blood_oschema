@@ -1,0 +1,6 @@
+Workspace {
+    members: ["rpcbin", "store", "oschema", "cases", "logs", "planner"]
+    grants: [
+        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] },
+    ]
+}

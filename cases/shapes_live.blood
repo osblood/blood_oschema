@@ -1,0 +1,13 @@
+/// What the domain `shapes` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace cases.shapes
+
+pub layer ShapesApi.Live: ShapesApi {
+    fn echo(it: Everything) -> Everything fails { rpcbin.Fault } { rpcbin.not_made("echo")? }
+    fn numbers(it: Numbers) -> Numbers fails { rpcbin.Fault } { rpcbin.not_made("numbers")? }
+    fn tree(it: Tree) -> Tree fails { rpcbin.Fault } { rpcbin.not_made("tree")? }
+    fn open_door() -> str fails { rpcbin.Fault } { rpcbin.not_made("open_door")? }
+    fn box_only(name: std.Option<str>) fails { rpcbin.Fault } { rpcbin.not_made("box_only")? }
+    fn admin_only() -> bool fails { rpcbin.Fault } { rpcbin.not_made("admin_only")? }
+    fn pair(it: str) -> (u32, str) fails { rpcbin.Fault } { rpcbin.not_made("pair")? }
+    fn watch(level: Level) -> rpcbin.Follow fails { rpcbin.Fault } { rpcbin.not_made("watch")? }
+}

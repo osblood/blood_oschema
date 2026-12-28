@@ -1,0 +1,143 @@
+/// The text a method id is a hash of. `rpcbin.Shape` writes the same from the Blood types: the
+/// generated test compares the two.
+namespace oschema
+
+priv const TEXT_OPS: str = "\"eq\", \"one_of\", \"prefix\", \"contains\""
+
+/// `key` says which object it is: a second time only its number is written.
+priv fn write(s: Schema, d: Domain, key: str, ty: u64, mut met: Vec<str>, mut out: str) {
+    match s.nodes[ty] {
+        Ty.Prim { name } => match name {
+            "bool" => out.push("bool"),
+            "u8" => out.push("u255"),
+            "u16" => out.push("u65535"),
+            "u32" => out.push("u4294967295"),
+            "u64" => out.push("u18446744073709551615"),
+            "i8" => out.push("i-128..127"),
+            "i16" => out.push("i-32768..32767"),
+            "i32" => out.push("i-2147483648..2147483647"),
+            "i64" => out.push("i-9223372036854775808..9223372036854775807"),
+            "obin" => out.push("bin"),
+            "otime" => out.push("time"),
+            "ocur" => out.push("(str,u18446744073709551615,)"),
+            "oaddress" => {
+                out.push("#${met.len()}")
+                met.push("")
+                out.push("{\"city\"?:str,\"country\":str,\"location\"?:str,\"number\"?:str,\"postal_code\"?:str,\"region\"?:str,\"street\"?:str,\"unit\"?:str,}")
+            },
+            "f32" | "f64" => out.push(name),
+            _ => out.push("str"),
+        },
+        Ty.Named { name } => {
+            let at = s.behind(d, ty)
+            write(s, d, name, at, mut met, mut out)
+        },
+        Ty.Object { fields } => {
+            for i in 0..met.len() { if met[i] == key { out.push("#$i"); return } }
+            out.push("#${met.len()}{")
+            met.push(key.clone())
+            let order: Vec<u64> = [i for i in 0..fields.len()]
+            order.sort_by() { a, b => std.text.cmp(fields[a].name, fields[b].name) }
+            for i in order {
+                let f = fields[i]
+                out.push("\"${f.name}\"")
+                if f.optional && f.default is .None { out.push("?") }
+                out.push(":")
+                write(s, d, "@${f.ty}", f.ty, mut met, mut out)
+                out.push(",")
+            }
+            out.push("}")
+        },
+        Ty.List { of } => {
+            out.push("[")
+            write(s, d, "@$of", of, mut met, mut out)
+            out.push("]")
+        },
+        Ty.Dict { of } => {
+            out.push("map{")
+            write(s, d, "@$of", of, mut met, mut out)
+            out.push("}")
+        },
+        Ty.Tuple { of } => {
+            out.push("(")
+            for x in of { write(s, d, "@$x", x, mut met, mut out); out.push(",") }
+            out.push(")")
+        },
+        Ty.Word { .. } | Ty.Union { .. } => {
+            if s.words(ty) is .Some(words) {
+                out.push("enum[")
+                for i in 0..words.len() { if i > 0 { out.push(", ") }; out.push("\"${words[i]}\"") }
+                out.push("]")
+                return
+            }
+            if s.nodes[ty] is Ty.Union { of } {
+                out.push("oneof(")
+                for x in of { write(s, d, "@$x", x, mut met, mut out); out.push(",") }
+                out.push(")")
+            }
+        },
+        Ty.Number { value } => out.push("intenum[$value]"),
+        Ty.Filter { kind } => {
+            out.push("#${met.len()}{")
+            met.push("")
+            match kind {
+                "num" => out.push("\"hi\"?:f64,\"lo\"?:f64,\"op\":enum[\"eq\", \"gt\", \"gte\", \"lt\", \"lte\", \"range\"],\"value\"?:f64,}"),
+                "bool" => out.push("\"op\":enum[\"eq\"],\"value\"?:bool,}"),
+                "word" => out.push("\"op\":enum[\"eq\", \"one_of\", \"contains\"],\"value\"?:oneof(str,[str],),}"),
+                _ => out.push("\"op\":enum[$TEXT_OPS],\"value\"?:oneof(str,[str],),}"),
+            }
+        },
+    }
+}
+
+pub fn shape_of(s: Schema, d: Domain, ty: u64) -> str {
+    let met: Vec<str> = []
+    let out = ""
+    write(s, d, "@$ty", ty, mut met, mut out)
+    out
+}
+
+/// The params are one object with a field for each.
+pub fn shape_of_params(s: Schema, d: Domain, m: Method) -> str {
+    let met: Vec<str> = ["params"]
+    let out = "#0{"
+    let order: Vec<u64> = [i for i in 0..m.params.len()]
+    order.sort_by() { a, b => std.text.cmp(m.params[a].name, m.params[b].name) }
+    for i in order {
+        let p = m.params[i]
+        out.push("\"${p.name}\"${if p.optional { "?" } else { "" }}:")
+        write(s, d, "@${p.ty}", p.ty, mut met, mut out)
+        out.push(",")
+    }
+    out.push("}")
+    out
+}
+
+pub fn shape_of_result(s: Schema, d: Domain, m: Method) -> str {
+    if m.result is .Some(ty) { shape_of(s, d, ty) } else { "unit" }
+}
+
+/// A line for each declared error, by its code. The first one is -32000, the next -32001.
+pub fn shape_of_errors(s: Schema, d: Domain, m: Method) -> str {
+    let out = ""
+    for k in 0..m.errors.len() {
+        let i = m.errors.len() - 1 - k
+        let met: Vec<str> = ["data"]
+        let data = "#0{\"error\"?:"
+        write(s, d, "@${m.errors[i]}", m.errors[i], mut met, mut data)
+        out.push("error -${32000 + i} $data,}\n")
+    }
+    out
+}
+
+pub fn id_of(s: Schema, d: Domain, m: Method) -> str {
+    let text = "${s.service}/${d.name}/${m.name}\nparams ${shape_of_params(s, d, m)}\nresult ${shape_of_result(s, d, m)}\n${shape_of_errors(s, d, m)}"
+    let hash = std.hash.blake3(std.bytes.of_str(text))
+    let out = ""
+    for i: u64 in 0..8 {
+        let (h, l) = ((hash[i] >> 4).to_u64(), (hash[i] & 15).to_u64())
+        out.push("0123456789abcdef"[h..h + 1])
+        out.push("0123456789abcdef"[l..l + 1])
+    }
+    out
+}

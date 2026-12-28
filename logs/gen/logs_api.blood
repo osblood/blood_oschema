@@ -1,0 +1,111 @@
+/// Written by `oschema` from the schema of `logs`. Do not edit: it is written again.
+// c843e15b1be5c506 log_find
+// 678c19f59b966f83 log_find_content
+// 0ed7d612507439f5 log_tail
+// da74d8930825e112 log_insert
+// 4efab1815b9e0c56 log_insert_batch
+// c9562f2adc8851ce log_count
+// 21e3269a5daad59c log_sources
+// 3ed5d8eba3a37935 log_sources_children
+// 6486b9e04b400c5b log_delete
+// 60811c67f2dc0004 log_stream_job
+// cf08eba11660bd9d log_stream
+namespace logs.logs
+
+/// ascending order: debug(0)..error(5)
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum LogLevel {
+    Debug,
+    Info,
+    Notice,
+    Warning,
+    Critical,
+    Error,
+}
+
+/// one stored log line
+@derive(rpcbin.Wire, std.Json)
+pub struct LogEntry {
+    /// store-assigned id; ignored on insert
+    pub logid: u32 = 0,
+    /// dotted path, e.g. "svc.job"
+    pub src: str = "",
+    pub tags: std.Vec<str> = [],
+    /// entry time
+    pub epoch: rpcbin.Time,
+    pub level: LogLevel,
+    /// DEPRECATED 0..5 mirror of level
+    pub loglevel: std.Option<u8> = .None,
+    /// true marks an error line (stderr or error-level)
+    pub error: bool = false,
+    pub content: str = "",
+    /// ""=not from job
+    pub job_sid: str = "",
+}
+
+/// fields ANDed; ?=unconstrained
+@derive(rpcbin.Wire, std.Json)
+pub struct LogFilter {
+    /// dotted prefix; trailing * wildcard allowed
+    pub src: std.Option<str> = .None,
+    /// all required
+    pub tags: std.Option<std.Vec<str>> = .None,
+    pub epoch_from: std.Option<rpcbin.Time> = .None,
+    pub epoch_to: std.Option<rpcbin.Time> = .None,
+    pub level_max: std.Option<LogLevel> = .None,
+    /// applied before limit/offset
+    pub level_min: std.Option<LogLevel> = .None,
+    /// DEPRECATED 0..5 fallback
+    pub loglevel_max: std.Option<u8> = .None,
+    /// DEPRECATED 0..5 fallback
+    pub loglevel_min: std.Option<u8> = .None,
+    pub error_only: std.Option<bool> = .None,
+    /// ?=1000; 0=server cap
+    pub limit: std.Option<u32> = .None,
+    pub offset: std.Option<u32> = .None,
+    pub job_sids: std.Option<std.Vec<str>> = .None,
+    /// expands <name> + <name>_*
+    pub r#service: std.Option<str> = .None,
+    /// case-insensitive; refused by log_delete
+    pub contains: std.Option<str> = .None,
+}
+
+/// SSE query params (?service=, ?job=); neither=all lines
+@derive(rpcbin.Wire, std.Json)
+pub struct LogStreamArgs {
+    /// <name> + <name>_*
+    pub r#service: std.Option<str> = .None,
+    /// job sid
+    pub job: std.Option<str> = .None,
+}
+
+/// Query, insert, and manage hero_proc log entries.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "logs")
+pub service LogsApi {
+    /// log entries matching a filter, full records (src, level, tags, epoch, job_sid); limit default 1000
+    fn log_find(filter: LogFilter) -> std.Vec<LogEntry> fails { rpcbin.Fault }
+    /// only the content text of entries matching a filter; use log_find when metadata is needed
+    fn log_find_content(filter: LogFilter) -> std.Vec<str> fails { rpcbin.Fault }
+    /// content lines of the filter, bounded by filter.limit (same query as log_find_content)
+    fn log_tail(filter: LogFilter) -> std.Vec<str> fails { rpcbin.Fault }
+    /// write one entry; returns assigned id
+    fn log_insert(entry: LogEntry) -> str fails { rpcbin.Fault }
+    /// returns assigned ids
+    fn log_insert_batch(entries: std.Vec<LogEntry>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// number of entries matching a filter
+    fn log_count(filter: LogFilter) -> u64 fails { rpcbin.Fault }
+    /// cached 5s; force_refresh flushes pending
+    fn log_sources(force_refresh: bool) -> std.Vec<str> fails { rpcbin.Fault }
+    /// immediate child segments
+    fn log_sources_children(prefix: str) -> std.Vec<str> fails { rpcbin.Fault }
+    /// delete whole sources (src/service/job_sids, optional epoch_to cutoff); returns count; refuses level, tags, contains, offset filters
+    fn log_delete(filter: LogFilter) -> u32 fails { rpcbin.Fault }
+    /// SSE GET /events?job_sid=<sid>; events: log.line, log.lagged, log.done
+    /// A live stream: log.line, log.lagged, log.done; it ends with log.done.
+    fn log_stream_job(job_sid: str) -> rpcbin.Follow fails { rpcbin.Fault }
+    /// SSE GET /api/logs/events?service=|job=; events: log.entry, log.lagged, log.done
+    /// A live stream: log.entry, log.lagged, log.done; it ends with log.done.
+    fn log_stream(req: LogStreamArgs) -> rpcbin.Follow fails { rpcbin.Fault }
+}

@@ -1,0 +1,77 @@
+/// Written by `oschema`: the domains of this service as one list. Do not edit.
+namespace planner
+
+/// The methods under the name the service runs under.
+pub fn rpc_methods(service: str) -> std.Vec<rpcbin.Method> {
+    let all: std.Vec<rpcbin.Method> = []
+    for m in planner.board.BoardApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.board.BoardRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.code.CodeApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.code.CodeRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.money.MoneyApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.money.MoneyRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.plan.PlanApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.plan.PlanRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.project.ProjectApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.project.ProjectRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.report.ReportApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.resource.ResourceRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.share.ShareApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.share.ShareRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.system.SystemApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.todo.TodoApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.todo.TodoRows.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.track.TrackApi.Rpc.methods(service) { all.push(m.clone()) }
+    for m in planner.work.WorkApi.Rpc.methods(service) { all.push(m.clone()) }
+    all
+}
+
+pub fn rpc_dispatch(index: u64, who: rpcbin.SessionInfo, params: std.Vec<u8>) -> std.Vec<u8>
+    needs { planner.board.BoardApi, planner.board.BoardRows, planner.code.CodeApi, planner.code.CodeRows, planner.money.MoneyApi, planner.money.MoneyRows, planner.plan.PlanApi, planner.plan.PlanRows, planner.project.ProjectApi, planner.project.ProjectRows, planner.report.ReportApi, planner.resource.ResourceRows, planner.share.ShareApi, planner.share.ShareRows, planner.system.SystemApi, planner.todo.TodoApi, planner.todo.TodoRows, planner.track.TrackApi, planner.work.WorkApi } fails { rpcbin.Fault, rpcbin.Malformed }
+{
+    if index < 1 { return planner.board.BoardApi.Rpc.dispatch(index, who, params)? }
+    if index < 23 { return planner.board.BoardRows.Rpc.dispatch(index - 1, who, params)? }
+    if index < 29 { return planner.code.CodeApi.Rpc.dispatch(index - 23, who, params)? }
+    if index < 42 { return planner.code.CodeRows.Rpc.dispatch(index - 29, who, params)? }
+    if index < 43 { return planner.money.MoneyApi.Rpc.dispatch(index - 42, who, params)? }
+    if index < 83 { return planner.money.MoneyRows.Rpc.dispatch(index - 43, who, params)? }
+    if index < 85 { return planner.plan.PlanApi.Rpc.dispatch(index - 83, who, params)? }
+    if index < 143 { return planner.plan.PlanRows.Rpc.dispatch(index - 85, who, params)? }
+    if index < 154 { return planner.project.ProjectApi.Rpc.dispatch(index - 143, who, params)? }
+    if index < 212 { return planner.project.ProjectRows.Rpc.dispatch(index - 154, who, params)? }
+    if index < 215 { return planner.report.ReportApi.Rpc.dispatch(index - 212, who, params)? }
+    if index < 237 { return planner.resource.ResourceRows.Rpc.dispatch(index - 215, who, params)? }
+    if index < 248 { return planner.share.ShareApi.Rpc.dispatch(index - 237, who, params)? }
+    if index < 306 { return planner.share.ShareRows.Rpc.dispatch(index - 248, who, params)? }
+    if index < 312 { return planner.system.SystemApi.Rpc.dispatch(index - 306, who, params)? }
+    if index < 314 { return planner.todo.TodoApi.Rpc.dispatch(index - 312, who, params)? }
+    if index < 336 { return planner.todo.TodoRows.Rpc.dispatch(index - 314, who, params)? }
+    if index < 343 { return planner.track.TrackApi.Rpc.dispatch(index - 336, who, params)? }
+    if index < 344 { return planner.work.WorkApi.Rpc.dispatch(index - 343, who, params)? }
+    rpcbin.no_method()?
+}
+
+pub fn rpc_follow(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow
+    needs { planner.board.BoardApi, planner.board.BoardRows, planner.code.CodeApi, planner.code.CodeRows, planner.money.MoneyApi, planner.money.MoneyRows, planner.plan.PlanApi, planner.plan.PlanRows, planner.project.ProjectApi, planner.project.ProjectRows, planner.report.ReportApi, planner.resource.ResourceRows, planner.share.ShareApi, planner.share.ShareRows, planner.system.SystemApi, planner.todo.TodoApi, planner.todo.TodoRows, planner.track.TrackApi, planner.work.WorkApi } fails { rpcbin.Fault, rpcbin.Malformed }
+{
+    if index < 1 { return planner.board.BoardApi.Rpc.follow(index, who, query)? }
+    if index < 23 { return planner.board.BoardRows.Rpc.follow(index - 1, who, query)? }
+    if index < 29 { return planner.code.CodeApi.Rpc.follow(index - 23, who, query)? }
+    if index < 42 { return planner.code.CodeRows.Rpc.follow(index - 29, who, query)? }
+    if index < 43 { return planner.money.MoneyApi.Rpc.follow(index - 42, who, query)? }
+    if index < 83 { return planner.money.MoneyRows.Rpc.follow(index - 43, who, query)? }
+    if index < 85 { return planner.plan.PlanApi.Rpc.follow(index - 83, who, query)? }
+    if index < 143 { return planner.plan.PlanRows.Rpc.follow(index - 85, who, query)? }
+    if index < 154 { return planner.project.ProjectApi.Rpc.follow(index - 143, who, query)? }
+    if index < 212 { return planner.project.ProjectRows.Rpc.follow(index - 154, who, query)? }
+    if index < 215 { return planner.report.ReportApi.Rpc.follow(index - 212, who, query)? }
+    if index < 237 { return planner.resource.ResourceRows.Rpc.follow(index - 215, who, query)? }
+    if index < 248 { return planner.share.ShareApi.Rpc.follow(index - 237, who, query)? }
+    if index < 306 { return planner.share.ShareRows.Rpc.follow(index - 248, who, query)? }
+    if index < 312 { return planner.system.SystemApi.Rpc.follow(index - 306, who, query)? }
+    if index < 314 { return planner.todo.TodoApi.Rpc.follow(index - 312, who, query)? }
+    if index < 336 { return planner.todo.TodoRows.Rpc.follow(index - 314, who, query)? }
+    if index < 343 { return planner.track.TrackApi.Rpc.follow(index - 336, who, query)? }
+    if index < 344 { return planner.work.WorkApi.Rpc.follow(index - 343, who, query)? }
+    rpcbin.no_stream()?
+}

@@ -1,0 +1,247 @@
+/// Written by `oschema` from the schema of `shapes`. Do not edit: it is written again.
+// cd6063b66bbe25b4 echo
+// 3438b5ae801f1d29 numbers
+// 2c15929e6a1c2cca tree
+// 8cd0cef16bd3e56d open_door
+// e82b4a275230426b box_only
+// af5672141c1c02fd admin_only
+// a5d6ff9d8b219aa3 pair
+// 66c7c9db737450b6 watch
+// 03a0ba7157063327 note_get
+// 0fd739c0795fc3b8 note_set
+// 16bb4e2aeec7035d note_delete
+// fc611775b342e3cb note_list
+// f75cd606e037d2c2 note_list_full
+// 27f4de86a56c4d44 note_exists
+// 409158dae5ff67f1 note_find
+// 7a6f0060ecbd8183 note_page
+// 7e1b7ed60557cd50 note_page_full
+// 3cb6d40ab508c46a note_search
+// 6e6c1969b0650a78 export
+// 8235f9ad24691a4d seed
+// 20249763bdfed64a apply
+// c487506ad90decdb plan
+namespace cases.shapes
+
+/// cases.shapes: every construct of the language that has a form on the wire
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Level {
+    Low,
+    @rpcbin.Wire(word: "in-progress") @store.Obin(word: "in-progress") @std.Json(rename: "in-progress") InProgress,
+    @rpcbin.Wire(word: "HIGH") @store.Obin(word: "HIGH") @std.Json(rename: "HIGH") HIGH,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Bad {
+    pub why: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Worse {
+    pub why: str = "",
+    pub level: Level,
+}
+
+/// Holds itself in a list and in a field.
+@derive(rpcbin.Wire)
+pub struct Tree {
+    pub name: str = "",
+    pub kids: std.Vec<Tree> = [],
+    pub first: std.Option<std.Box<Tree>> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Numbers {
+    pub a: i8 = 0,
+    pub b: i16 = 0,
+    pub c: i32 = 0,
+    pub d: i64 = 0,
+    pub e: u8 = 0,
+    pub f: u16 = 0,
+    pub g: u32 = 0,
+    pub h: u64 = 0,
+    pub x: f32 = 0.0,
+    pub y: f64 = 0.0,
+}
+
+@derive(rpcbin.Wire)
+pub struct Everything {
+    /// a word of Blood as a name
+    pub r#type: str = "plain",
+    /// there on the wire: it has a default
+    pub level: Level = .Low,
+    pub port: u16 = 8080,
+    pub ratio: f64 = 0.5,
+    pub raw: rpcbin.Bin,
+    pub at: rpcbin.Time,
+    pub price: (str, u64),
+    pub r#where: std.Option<rpcbin.Address> = .None,
+    pub spot: std.Option<str> = .None,
+    pub who: str,
+    pub counts: std.Map<str, i32> = std.Map.new(),
+    pub prices: std.Map<str, shared_price> = std.Map.new(),
+    pub total: cases.money.Money,
+    pub inner: EverythingInner,
+    pub state: EverythingState,
+    pub matrix: std.Vec<std.Vec<u8>> = [],
+    pub maybe: std.Option<std.Vec<str>> = .None,
+    pub flag: std.Option<bool> = .None,
+    pub tree: Tree,
+}
+
+@derive(rpcbin.Wire)
+@rpcbin.Wire(inline: true)
+pub struct EverythingInner {
+    pub a: str = "",
+    pub b: std.Option<bool> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum EverythingState {
+    On,
+    Off,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct shared_price {
+    pub net: cases.money.Money,
+    pub vat: std.Option<f32> = .None,
+}
+
+/// A stored thing.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Note {
+    pub title: str,
+    pub level: Level,
+    pub stars: u8 = 0,
+    pub open: bool = false,
+    pub tags: std.Vec<str> = [],
+    pub text: str = "",
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+    /// The fields that came back translated.
+    pub translated_fields: std.Option<std.Vec<str>> = .None,
+}
+
+/// Which `Note` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct NoteFindParams {
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub level: std.Option<rpcbin.WordFilter> = .None,
+    pub stars: std.Option<rpcbin.NumFilter> = .None,
+    pub open: std.Option<rpcbin.FlagFilter> = .None,
+    pub tags: std.Option<rpcbin.TextFilter> = .None,
+    pub text: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Note` rows.
+@derive(rpcbin.Wire)
+pub struct NotePageReq {
+    pub filter: std.Option<NoteFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Note` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct NotePageResult {
+    pub items: std.Vec<Note> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Words to look for in `Note` rows.
+@derive(rpcbin.Wire)
+pub struct NoteSearchReq {
+    pub filter: std.Option<NoteFindParams> = .None,
+    pub query: str,
+    pub limit: std.Option<u64> = .None,
+}
+
+/// The best match first.
+@derive(rpcbin.Wire, std.Json)
+pub struct NoteSearchResult {
+    pub items: std.Vec<Note> = [],
+    pub total: std.Option<u64> = .None,
+}
+
+/// One window of sids.
+@derive(rpcbin.Wire, std.Json)
+pub struct SidPage {
+    pub sids: std.Vec<str> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// The order a window is cut in.
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum PageOrder {
+    SidAsc,
+    SidDesc,
+}
+
+/// Every construct.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "shapes")
+pub service ShapesApi {
+    fn echo(it: Everything) -> Everything fails { rpcbin.Fault }
+    fn numbers(it: Numbers) -> Numbers fails { rpcbin.Fault }
+    /// fails when it has no name
+    /// `rpcbin.declared(0, ..)`: Bad.
+    /// `rpcbin.declared(1, ..)`: Worse.
+    @rpcbin.Op(errors: "error -32001 #0{\"error\"?:#1{\"level\":enum[\"low\", \"in-progress\", \"HIGH\"],\"why\":str,},}\nerror -32000 #0{\"error\"?:#1{\"why\":str,},}\n")
+    fn tree(it: Tree) -> Tree fails { rpcbin.Fault }
+    @rpcbin.Op(auth: "public")
+    fn open_door() -> str fails { rpcbin.Fault }
+    @rpcbin.Op(auth: "trusted")
+    fn box_only(name: std.Option<str>) fails { rpcbin.Fault }
+    @rpcbin.Op(auth: "cases.admin")
+    fn admin_only() -> bool fails { rpcbin.Fault }
+    fn pair(it: str) -> (u32, str) fails { rpcbin.Fault }
+    /// A live stream: case.tick, case.done; it ends with case.done.
+    fn watch(level: Level) -> rpcbin.Follow fails { rpcbin.Fault }
+}
+
+/// The methods of the stored types. `ShapesRows.Stored` does them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "shapes")
+pub service ShapesRows {
+    /// One `Note`.
+    fn note_get(sid: str) -> Note fails { rpcbin.Fault }
+    /// Makes a `Note`, or changes the one with this sid. Gives its sid.
+    fn note_set(data: Note) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn note_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Note`.
+    fn note_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Note`, whole.
+    fn note_list_full() -> std.Vec<Note> fails { rpcbin.Fault }
+    /// Whether this `Note` is there.
+    fn note_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn note_find(params: std.Option<NoteFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn note_page(req: std.Option<NotePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn note_page_full(req: std.Option<NotePageReq>) -> NotePageResult fails { rpcbin.Fault }
+    /// Rows that hold every word.
+    fn note_search(req: NoteSearchReq) -> NoteSearchResult fails { rpcbin.Fault }
+    /// Writes every row to `<dir>/<Type>/<sid>.otoml`.
+    fn export(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Reads the rows of `<dir>`, and sets each.
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Makes the store the same as `<dir>`, and changes only what differs.
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault }
+    /// What `apply` would change. Nothing is written.
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault }
+}

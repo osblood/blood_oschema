@@ -1,0 +1,208 @@
+/// Written by `oschema` from the schema of `todo`. Do not edit: it is written again.
+// e821a7a63715d9b3 todo_complete
+// df1d73c90d7ce836 todo_reopen
+// 4031817734143b81 todo_get
+// 12f9e4282157e6a8 todo_set
+// 336a5ee9442898ea todo_delete
+// 9e1305b0da4f8c0f todo_list
+// 528ffe733b4ea479 todo_list_full
+// b566433d00ee431b todo_exists
+// a5a9e381fe5b261b todo_find
+// b401351a14865175 todo_page
+// 44da4b50675ba903 todo_page_full
+// ec1df102e9171bc7 todo_list_get
+// ae1497b09a92b5e2 todo_list_set
+// e94b70011cda3c5b todo_list_delete
+// 00e9cbef008b7032 todo_list_list
+// f85efc95878def0e todo_list_list_full
+// 53d970bff0da78b7 todo_list_exists
+// 20b9e385375de95e todo_list_find
+// 95a4e75b4340abf7 todo_list_page
+// 033059a98b1477ae todo_list_page_full
+// d158061d53b49e97 export
+// f81fa51be2900736 seed
+// ec83f96bb932ac33 apply
+// 30c6ca43928eb2b4 plan
+namespace planner.todo
+
+/// Task urgency level; default is "normal".
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum TodoPriority {
+    Low,
+    Normal,
+    Urgent,
+}
+
+/// Named task list for grouping personal tasks.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct TodoList {
+    pub name: str,
+    /// ""=none
+    pub description: str = "",
+    /// hex w/ leading '#', e.g. "#3390ec"; ""=default
+    pub color: str = "",
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Single personal task with completion state, deadline, priority and tags.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Todo {
+    /// ""=no list
+    pub todo_list_sid: str = "",
+    pub title: str,
+    /// ""=none
+    pub body: str = "",
+    /// mutate via todo_complete/todo_reopen to sync done_at
+    pub done: bool = false,
+    /// ?=not done
+    pub done_at: std.Option<rpcbin.Time> = .None,
+    /// ?=none (unindexed)
+    pub due_at: std.Option<rpcbin.Time> = .None,
+    pub priority: TodoPriority = .Normal,
+    /// []=none
+    pub tags: std.Vec<str> = [],
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Which `Todo` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct TodoFindParams {
+    pub todo_list_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub body: std.Option<rpcbin.TextFilter> = .None,
+    pub done: std.Option<rpcbin.FlagFilter> = .None,
+    pub priority: std.Option<rpcbin.WordFilter> = .None,
+    pub tags: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Todo` rows.
+@derive(rpcbin.Wire)
+pub struct TodoPageReq {
+    pub filter: std.Option<TodoFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Todo` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct TodoPageResult {
+    pub items: std.Vec<Todo> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `TodoList` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct TodoListFindParams {
+    pub name: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub color: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `TodoList` rows.
+@derive(rpcbin.Wire)
+pub struct TodoListPageReq {
+    pub filter: std.Option<TodoListFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `TodoList` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct TodoListPageResult {
+    pub items: std.Vec<TodoList> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// One window of sids.
+@derive(rpcbin.Wire, std.Json)
+pub struct SidPage {
+    pub sids: std.Vec<str> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// The order a window is cut in.
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum PageOrder {
+    SidAsc,
+    SidDesc,
+}
+
+/// Todo — personal tasks in lists, with completion, deadlines and priorities.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "todo")
+pub service TodoApi {
+    /// sets done=true + first done_at; -32002 if missing
+    fn todo_complete(todo_sid: str) -> Todo fails { rpcbin.Fault }
+    /// sets done=false + clears done_at; -32002 if missing
+    fn todo_reopen(todo_sid: str) -> Todo fails { rpcbin.Fault }
+}
+
+/// The methods of the stored types. `TodoRows.Stored` does them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "todo")
+pub service TodoRows {
+    /// One `Todo`.
+    fn todo_get(sid: str) -> Todo fails { rpcbin.Fault }
+    /// Makes a `Todo`, or changes the one with this sid. Gives its sid.
+    fn todo_set(data: Todo) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn todo_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Todo`.
+    fn todo_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Todo`, whole.
+    fn todo_list_full() -> std.Vec<Todo> fails { rpcbin.Fault }
+    /// Whether this `Todo` is there.
+    fn todo_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn todo_find(params: std.Option<TodoFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn todo_page(req: std.Option<TodoPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn todo_page_full(req: std.Option<TodoPageReq>) -> TodoPageResult fails { rpcbin.Fault }
+    /// One `TodoList`.
+    fn todo_list_get(sid: str) -> TodoList fails { rpcbin.Fault }
+    /// Makes a `TodoList`, or changes the one with this sid. Gives its sid.
+    fn todo_list_set(data: TodoList) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn todo_list_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `TodoList`.
+    fn todo_list_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `TodoList`, whole.
+    fn todo_list_list_full() -> std.Vec<TodoList> fails { rpcbin.Fault }
+    /// Whether this `TodoList` is there.
+    fn todo_list_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn todo_list_find(params: std.Option<TodoListFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn todo_list_page(req: std.Option<TodoListPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn todo_list_page_full(req: std.Option<TodoListPageReq>) -> TodoListPageResult fails { rpcbin.Fault }
+    /// Writes every row to `<dir>/<Type>/<sid>.otoml`.
+    fn export(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Reads the rows of `<dir>`, and sets each.
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Makes the store the same as `<dir>`, and changes only what differs.
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault }
+    /// What `apply` would change. Nothing is written.
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault }
+}

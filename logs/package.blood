@@ -1,0 +1,6 @@
+/// The `logs` domain of hero_proc, spoken from Blood.
+Package {
+    name: "logs"
+    entry: "logs.main"
+    deps: [Dep { name: "rpcbin" }]
+}

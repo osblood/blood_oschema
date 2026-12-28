@@ -1,0 +1,125 @@
+namespace oschema
+
+priv fn say(line: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$line\n")? } catch { _ => () } }
+
+/// The id of each method with the text it is made of, as the judge prints it.
+priv fn print_ids(s: Schema) needs { std.sys.Stdio } {
+    for d in s.domains {
+        for m in d.methods {
+            say("${s.service}/${d.name}/${m.name} ${id_of(s, d, m)} P ${shape_of_params(s, d, m)} R ${shape_of_result(s, d, m)} E ${if m.stream is .Some(_) { " SSE" } else { "" }}")
+        }
+    }
+}
+
+/// The ids in the head of a generated file: what it was made for.
+priv fn ids_of(text: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for line in text.split("\n") {
+        if line.starts_with("namespace ") { break }
+        if line.starts_with("// ") && line.len() > 20 { let _ = out.insert(line[20..line.len()].clone(), line[3..19].clone()) }
+    }
+    out
+}
+
+priv fn read_or_empty(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.exists(path)? { std.sys.Fs.read_text(path)? } else { "" }
+}
+
+/// Says what a new version of a domain asks of the code that was written by hand.
+priv fn report(s: Schema, d: Domain, pkg: str, before: str) needs { std.sys.Stdio } fails { Wrong } {
+    if before.len() == 0 { return say("${d.name}: new, ${d.methods.len()} methods") }
+    let old = ids_of(before)
+    let same: u64 = 0
+    for m in d.methods {
+        match old.remove(m.name) {
+            .None => if m.made { say("${d.name}: + ${m.name}, made for you") } else { say("${d.name}: + ${m.name} is new, add to your layer:\n${starter_method(s, d, pkg, m)?.trim_end()}") },
+            .Some(id) => if id == id_of(s, d, m) { same += 1 } else { say("${d.name}: ~ ${m.name} takes or gives something else now: callers of before get `unknown_method`") },
+        }
+    }
+    let gone = [k.clone() for k in old.keys_view()]
+    gone.sort()
+    for k in gone { say("${d.name}: - ${k} is gone, take it out of your layer") }
+    say("${d.name}: $same methods are the same")
+}
+
+/// `Fs.write` makes a new file that only its owner can read. This is source code: everybody may.
+priv fn write_source(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Truncate)?
+    defer { std.sys.Fs.close(move fd) ?? () }
+    std.sys.Fs.write_all(fd, std.bytes.of_str(text))?
+}
+
+/// Writes a file only when it says something else. Whether it did, or would.
+priv fn put(path: str, text: str, before: str, dry: bool) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if text == before { return false }
+    if !dry { write_source(path, text)? }
+    true
+}
+
+/// `gen/<domain>_api.blood` and `gen/all-domains.blood` are written again. `<domain>_live.blood` is made when
+/// there is none, and is never read or written after that.
+priv fn generate(s: Schema, dir: str, pkg: str, dry: bool) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Wrong } {
+    let changed: u64 = 0
+    if !dry { std.sys.Fs.make_dir_all("$dir/gen")? }
+    let mine: Vec<str> = ["all-domains.blood"]
+    for d in s.domains {
+        mine.push("${d.name}_api.blood")
+        let path = "$dir/gen/${d.name}_api.blood"
+        let before = read_or_empty(path)?
+        if put(path, declarations(s, d, pkg)?, before, dry)? {
+            changed += 1
+            report(s, d, pkg, before)?
+        }
+        if rows_file(s, d, pkg)? is .Some(text) {
+            mine.push("${d.name}_rows.blood")
+            let at = "$dir/gen/${d.name}_rows.blood"
+            if put(at, text, read_or_empty(at)?, dry)? { changed += 1 }
+            let rules = "$dir/${d.name}_rules.blood"
+            if !std.sys.Fs.exists(rules)? {
+                if !dry { write_source(rules, starter_rules(d, pkg))?; say("${d.name}: made $rules, write its rules there") }
+            } else {
+                let has = std.sys.Fs.read_text(rules)?
+                for r in roots(d) { if !has.contains("store.Rules for ${word(r.name)} ") { say("${d.name}: + ${r.name} is new, add to $rules:\n    impl store.Rules for ${word(r.name)} {}") } }
+            }
+        }
+        let own = "$dir/${d.name}_live.blood"
+        let asked = false
+        for m in d.methods { if !m.made { asked = true } }
+        if !dry && asked && !std.sys.Fs.exists(own)? {
+            write_source(own, starter(s, d, pkg)?)?
+            say("${d.name}: made $own, write its methods there")
+        }
+    }
+    let path = "$dir/gen/all-domains.blood"
+    if put(path, joined(s, pkg), read_or_empty(path)?, dry)? { changed += 1 }
+    if std.sys.Fs.exists("$dir/gen")? {
+        for e in std.sys.Fs.list("$dir/gen")? {
+            if e.name.ends_with(".blood") && !mine.contains(e.name) { changed += 1; say("$dir/gen/${e.name} is of no domain any more: remove it") }
+        }
+    }
+    changed
+}
+
+priv const HELP: str = "oschema ids   <oschemas> <service>                  the id and the shapes of each method
+oschema gen   <oschemas> <service> <folder> <pkg>   writes <folder>/gen, and says what changed
+oschema check <oschemas> <service> <folder> <pkg>   fails when gen is not what the schema says"
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let what = if args.len() > 0 { args[0].clone() } else { "" }
+        let fits = (what == "ids" && args.len() == 3) || ((what == "gen" || what == "check") && args.len() == 5)
+        if !fits { std.sys.Stdio.eprintln(HELP); return 2 }
+        try {
+            let s = load(args[1], args[2])?
+            if what == "ids" { print_ids(s); return 0 }
+            let changed = generate(s, args[3], args[4], what == "check")?
+            if what == "check" && changed > 0 { std.sys.Stdio.eprintln("${args[3]}/gen is not what the schema says: run `oschema gen`"); return 1 }
+            0
+        } catch {
+            Wrong { file, line, column, what } => { std.sys.Stdio.eprintln("$file:$line:$column: $what"); 1 },
+            std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("$path: $kind"); 1 },
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("a file is not UTF-8"); 1 },
+        }
+    }
+}

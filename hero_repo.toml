@@ -1,0 +1,31 @@
+# hero_repo.toml — blood_oschema
+
+name        = "blood_oschema"
+display     = "Blood OSchema"
+description = "Hero services in the language Blood, made from their oschema, on binary RPC only."
+status      = "construction"
+forge_org   = "blood_code"
+forge_repo  = "blood_oschema"
+forge_repo_branch = "development"
+
+# The folders in services/ are the contracts of the Rust services, kept the same. Blood does not serve
+# them yet, so nothing is declared here.
+services = []
+
+[[content]]
+name         = "blood_oschema_docs"
+path         = "docs"
+display      = "blood_oschema Docs"
+description  = "Collection marker over the blood_oschema books."
+status       = "ok"
+content_type = "hero_collection"
+dependencies = []
+
+[[content]]
+name         = "blood_oschema_manual"
+path         = "docs/blood_oschema_manual"
+display      = "Hero Services in Blood"
+description  = "How an oschema becomes a server in Blood: specs, research and what was measured."
+status       = "ok"
+content_type = "hero_doc"
+dependencies = []

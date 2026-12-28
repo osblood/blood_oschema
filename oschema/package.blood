@@ -1,0 +1,6 @@
+/// Schemas to Blood: the parser of `.oschema`, and the writer of the declarations.
+Package {
+    name: "oschema"
+    entry: "oschema.main"
+    deps: [Dep { name: "rpcbin" }]
+}

@@ -1,0 +1,509 @@
+/// One file of a domain. The order of the rules is the order in which the language reads: which
+/// comment belongs to what depends on it.
+namespace oschema
+
+pub struct Parser {
+    priv file: str,
+    priv tokens: Vec<Token>,
+    priv at: u64 = 0,
+    /// Comments that wait for what they stand above.
+    priv above: Vec<str> = [],
+    priv last_line: u64 = 0,
+    priv last_comment: u64 = 0,
+}
+
+priv fn Parser.token(p: Parser) -> view Token from { p } { p.tokens[p.at] }
+
+priv fn Parser.wrong(p: Parser, wanted: str) -> Wrong {
+    let t = p.token()
+    let found = match t.tok {
+        .Ident { text } => "`$text`",
+        .Text { text } => "\"$text\"",
+        .Int { value } => "$value",
+        .Float { text } => text.clone(),
+        .Sign { text } => "`$text`",
+        .Comment { .. } => "a comment",
+        .End => "the end of the file",
+    }
+    Wrong { file: p.file.clone(), line: t.line, column: t.column, what: "expected $wanted, found $found" }
+}
+
+priv fn Parser.step(mut p: Parser) {
+    if !(p.token().tok is .Comment { .. }) {
+        p.last_line = p.token().line
+        p.last_comment = 0
+    }
+    if p.at + 1 < p.tokens.len() { p.at += 1 }
+}
+
+priv fn Parser.comments(mut p: Parser) {
+    while p.token().tok is .Comment { text } {
+        let words = text.clone()
+        let line = p.token().line
+        // An empty line between comments: the ones above it belong to something else.
+        if p.last_comment != 0 && line > p.last_comment + 1 { p.above.clear() }
+        p.last_comment = line
+        p.above.push(words)
+        p.step()
+    }
+}
+
+/// Like `comments`, but leaves one that stands behind what was just read.
+priv fn Parser.comments_below(mut p: Parser) {
+    if p.token().tok is .Comment { .. } && p.token().line == p.last_line { return }
+    p.comments()
+}
+
+priv fn Parser.behind_comment(mut p: Parser, mut doc: Vec<str>) {
+    if p.token().line != p.last_line { return }
+    if p.token().tok is .Comment { text } {
+        doc.push(text.clone())
+        p.step()
+    }
+}
+
+priv fn Parser.take_above(mut p: Parser) -> Vec<str> {
+    let out = p.above.clone()
+    p.above.clear()
+    out
+}
+
+priv fn Parser.is(p: Parser, sign: str) -> bool { p.token().tok is .Sign { text } && text == sign }
+
+priv fn Parser.is_end(p: Parser) -> bool { p.token().tok is .End }
+
+priv fn Parser.want(mut p: Parser, sign: str) fails { Wrong } {
+    if !p.is(sign) { fail p.wrong("`$sign`") }
+    p.step()
+}
+
+priv fn Parser.name(mut p: Parser) -> str fails { Wrong } {
+    let .Ident { text } = p.token().tok else { fail p.wrong("a name") }
+    let out = text.clone()
+    p.step()
+    out
+}
+
+priv fn Parser.text(mut p: Parser) -> str fails { Wrong } {
+    let .Text { text } = p.token().tok else { fail p.wrong("a text in quotes") }
+    let out = text.clone()
+    p.step()
+    out
+}
+
+/// `[rootobject]` in a comment, but not inside quotes.
+pub fn has_marker(doc: Vec<str>, name: str) -> bool {
+    for line in doc {
+        let quoted = false
+        for i in 0..line.len() {
+            if line.byte(i) == '"' { quoted = !quoted }
+            if line.byte(i) != '[' || quoted { continue }
+            let end = std.text.find_from(line, "]", i) ?? 0
+            if end > i && std.text.lower(line[i + 1..end].trim()) == name { return true }
+        }
+    }
+    false
+}
+
+pub fn parse(mut s: Schema, mut d: Domain, file: str, text: str) fails { Wrong } {
+    let p = Parser { file: file.clone(), tokens: lex(file, text)? }
+    while true {
+        p.comments()
+        if p.is_end() { return }
+        if p.token().tok is .Ident { text } && text == "service" { p.service(mut s, mut d)? } else { p.definition(mut s, mut d)? }
+    }
+}
+
+priv fn Parser.definition(mut p: Parser, mut s: Schema, mut d: Domain) fails { Wrong } {
+    let doc = p.take_above()
+    let line = p.token().line
+    let twice = p.wrong("a new name")
+    let name = p.name()?
+    if d.find(name) is .Some(_) || is_prim(name) { fail twice }
+    let root = has_marker(doc, "rootobject")
+    let translatable = has_marker(doc, "translatable")
+    if p.is(":") {
+        // `Level: str = "a" | "b"`
+        p.step()
+        p.comments()
+        let base = p.name()?
+        if base != "str" { fail Wrong { file: p.file.clone(), line, column: 1, what: "`$name` is a list of `$base`: only words are supported" } }
+    }
+    p.comments()
+    p.want("=")?
+    p.comments()
+    let ty = p.type_expr(mut s, mut d)?
+    let is_object = s.nodes[ty] is Ty.Object { .. }
+    p.behind_comment(mut doc)
+    d.defs.push(Def { name, ty, doc, root: root && is_object, translatable, file: p.file.clone(), line })
+}
+
+priv fn Parser.type_expr(mut p: Parser, mut s: Schema, mut d: Domain) -> u64 fails { Wrong } {
+    let first = p.one_type(mut s, mut d)?
+    if !p.is("|") { return first }
+    let of: Vec<u64> = [first]
+    while p.is("|") {
+        p.step()
+        p.comments()
+        of.push(p.one_type(mut s, mut d)?)
+    }
+    s.node(.Union { of })
+}
+
+priv fn Parser.one_type(mut p: Parser, mut s: Schema, mut d: Domain) -> u64 fails { Wrong } {
+    let _ = p.take_above()
+    if p.is("{") { return p.braces(mut s, mut d)? }
+    if p.is("[") {
+        p.step()
+        p.comments()
+        let of = p.type_expr(mut s, mut d)?
+        p.comments()
+        p.want("]")?
+        return s.node(.List { of })
+    }
+    if p.is("(") {
+        p.step()
+        p.comments()
+        let of: Vec<u64> = []
+        while !p.is(")") {
+            // `(name: type, ..)`: the name says nothing on the wire.
+            let back = p.at
+            if p.token().tok is .Ident { .. } {
+                p.step()
+                p.comments()
+                if p.is(":") { p.step(); p.comments() } else { p.at = back }
+            }
+            of.push(p.type_expr(mut s, mut d)?)
+            p.comments()
+            if !p.is(",") { break }
+            p.step()
+            p.comments()
+        }
+        p.want(")")?
+        return s.node(.Tuple { of })
+    }
+    let (line, column) = (p.token().line, p.token().column)
+    let node: Ty = match p.token().tok {
+        .Text { text } => Ty.Word { text: text.clone() },
+        .Int { value } => Ty.Number { value },
+        .Ident { text } => if is_prim(text) { Ty.Prim { name: text.clone() } } else { Ty.Named { name: text.clone() } },
+        _ => fail p.wrong("a type"),
+    }
+    p.step()
+    if node is Ty.Named { name } && p.is(":") {
+        // `shared:Money`
+        let domain = name.clone()
+        p.step()
+        let taken = p.name()?
+        if is_prim(taken) { fail Wrong { file: p.file.clone(), line, column, what: "`$domain:$taken`: `$taken` is no type of a domain" } }
+        d.imports.push(Import { domain, name: taken.clone(), file: p.file.clone(), line, column })
+        return s.node(.Named { name: taken })
+    }
+    s.node(move node)
+}
+
+/// `{str: u32}` is a map; anything else in braces is an object.
+priv fn Parser.braces(mut p: Parser, mut s: Schema, mut d: Domain) -> u64 fails { Wrong } {
+    p.want("{")?
+    p.comments()
+    if p.token().tok is .Ident { text } && is_prim(text) {
+        let (back, kept, imports) = (p.at, p.above.clone(), d.imports.len())
+        p.step()
+        p.comments()
+        if p.is(":") {
+            p.step()
+            p.comments()
+            let of = p.type_expr(mut s, mut d)?
+            p.comments()
+            if p.is("}") { p.step(); return s.node(.Dict { of }) }
+        }
+        // A field that has the name of a type.
+        d.imports.truncate(imports)
+        p.at = back
+        p.above = kept
+    }
+    let fields: Vec<Field> = []
+    while true {
+        p.comments()
+        if p.is("}") { break }
+        let f = p.field(mut s, mut d)?
+        for x in fields { if x.name == f.name { fail p.wrong("one field `${f.name}`") } }
+        fields.push(f)
+    }
+    p.want("}")?
+    s.node(.Object { fields })
+}
+
+priv fn Parser.field(mut p: Parser, mut s: Schema, mut d: Domain) -> Field fails { Wrong } {
+    let doc = p.take_above()
+    let name = p.name()?
+    let optional = p.is("?")
+    if optional { p.step() }
+    p.want(":")?
+    p.comments()
+    let ty = p.type_expr(mut s, mut d)?
+    let f = Field { name, ty, optional }
+    if p.is("=") {
+        p.step()
+        p.comments()
+        f.default = .Some(p.literal()?)
+    }
+    let is_text = s.nodes[ty] is Ty.Prim { name } && name == "str"
+    let is_texts = s.nodes[ty] is Ty.List { of } && s.nodes[of] is Ty.Prim { name } && name == "str"
+    while p.is("@") {
+        p.step()
+        let at = p.wrong("")
+        let what = p.name()?
+        let fits = match what {
+            "index" | "translatable" | "embeddable" | "unique" => true,
+            "search" | "ref" => is_text || is_texts,
+            "source_lang" | "runtime" | "nonblank" | "min_length" => is_text,
+            "min_items" => s.nodes[ty] is Ty.List { .. },
+            _ => fail Wrong { what: "there is no `@$what` for a field", ..at },
+        }
+        if !fits { fail Wrong { what: "`@$what` does not fit the type of `${f.name}`", ..at } }
+        match what {
+            "search" => { f.search = true },
+            "translatable" => { f.translatable = true },
+            "source_lang" => { f.source_lang = true },
+            "index" => { f.index = true },
+            "nonblank" => { f.filled = true; f.nonblank = true },
+            "min_length" | "min_items" => {
+                f.filled = true
+                p.want("(")?
+                let .Int { value } = p.token().tok else { fail p.wrong("a number") }
+                if value < 1 { fail p.wrong("1 or more") }
+                f.least = value.to_u64()
+                p.step()
+                p.want(")")?
+            },
+            "ref" => {
+                if !p.is("(") { fail p.wrong("`(` and the type it points at") }
+                let words = p.arguments()?
+                let points = Points { to: words[0].clone() }
+                for w in words[1..words.len()] {
+                    if w == "restrict" { points.restrict = true } else { points.domain = points.to.clone(); points.to = w.clone() }
+                }
+                f.points = .Some(points)
+            },
+            "unique" => {
+                let words: Vec<str> = if p.is("(") { p.arguments()? } else { [] }
+                f.unique = .Some(Unique { within: [w.clone() for w in words if w != "fold"], fold: words.contains("fold") })
+            },
+            _ => (),
+        }
+    }
+    // A comment behind it may go on below, in the same column.
+    let (column, line) = (p.token().column, p.last_line)
+    let had = doc.len()
+    p.behind_comment(mut doc)
+    if doc.len() > had {
+        while p.token().line == line + 1 && p.token().column == column {
+            let .Comment { text } = p.token().tok else { break }
+            doc.push(text.clone())
+            line += 1
+            p.step()
+        }
+    }
+    f.doc = doc
+    f
+}
+
+/// The names in `(a, b:c)`.
+priv fn Parser.arguments(mut p: Parser) -> Vec<str> fails { Wrong } {
+    let out: Vec<str> = []
+    p.want("(")?
+    p.comments()
+    out.push(p.name()?)
+    while !p.is(")") {
+        p.comments()
+        if p.is(",") || p.is(":") { p.step() } else { fail p.wrong("`,` or `)`") }
+        p.comments()
+        out.push(p.name()?)
+        p.comments()
+    }
+    p.want(")")?
+    out
+}
+
+priv fn Parser.literal(mut p: Parser) -> Lit fails { Wrong } {
+    let out: Lit = match p.token().tok {
+        .Text { text } => Lit.Text { text: text.clone() },
+        .Int { value } => Lit.Int { value },
+        .Float { text } => Lit.Float { text: text.clone() },
+        .Ident { text } => if text == "true" { Lit.Bool { value: true } } else if text == "false" { Lit.Bool { value: false } } else { fail p.wrong("a value") },
+        .Sign { text } => if text == "[" { Lit.Empty } else { fail p.wrong("a value") },
+        _ => fail p.wrong("a value"),
+    }
+    let list = p.is("[")
+    p.step()
+    if list { p.comments(); p.want("]")? }
+    out
+}
+
+priv fn Parser.service(mut p: Parser, mut s: Schema, mut d: Domain) fails { Wrong } {
+    let _ = p.take_above()
+    p.step()
+    p.comments()
+    let _ = p.name()?
+    p.comments()
+    p.want("{")?
+    while true {
+        p.comments()
+        if p.is("}") { break }
+        let .Ident { text } = p.token().tok else { fail p.wrong("a method") }
+        let word = text.clone()
+        let back = p.at
+        if word == "version" || word == "description" || word == "auth" {
+            p.step()
+            p.comments()
+            if p.is(":") {
+                p.step()
+                p.comments()
+                let _ = p.take_above()
+                if word == "auth" {
+                    if p.name()? != "enforced" { fail p.wrong("`enforced`") }
+                    d.enforced = true
+                } else {
+                    let said = p.text()?
+                    if word == "version" { d.version = said } else { d.about = said }
+                }
+                let none: Vec<str> = []
+                p.behind_comment(mut none)
+                continue
+            }
+            p.at = back
+        }
+        let m = p.method(mut s, mut d)?
+        for x in d.methods { if x.name == m.name { fail Wrong { file: p.file.clone(), line: m.line, column: 1, what: "there are two methods `${m.name}`" } } }
+        d.methods.push(m)
+    }
+    p.want("}")?
+    let none: Vec<str> = []
+    p.behind_comment(mut none)
+}
+
+priv fn Parser.method(mut p: Parser, mut s: Schema, mut d: Domain) -> Method fails { Wrong } {
+    let doc = p.take_above()
+    let line = p.token().line
+    let m = Method { name: p.name()?, file: p.file.clone(), line }
+    p.comments()
+    p.want("(")?
+    p.comments()
+    while !p.is(")") {
+        let _ = p.take_above()
+        let name = p.name()?
+        p.comments()
+        let optional = p.is("?")
+        if optional { p.step() }
+        p.comments()
+        p.want(":")?
+        p.comments()
+        let ty = p.type_expr(mut s, mut d)?
+        m.params.push(Param { name, ty, optional })
+        p.comments()
+        if p.is(",") { p.step(); p.comments() } else if !p.is(")") { fail p.wrong("`,` or `)`") }
+    }
+    p.want(")")?
+    p.comments_below()
+    if p.is("->") {
+        p.step()
+        p.comments()
+        m.result = .Some(p.type_expr(mut s, mut d)?)
+        p.comments_below()
+    }
+    if p.token().tok is .Ident { text } && text == "error" {
+        p.step()
+        p.comments()
+        p.want(":")?
+        p.comments()
+        m.errors.push(p.one_type(mut s, mut d)?)
+        p.comments_below()
+        while p.is("|") {
+            p.step()
+            p.comments()
+            m.errors.push(p.one_type(mut s, mut d)?)
+            p.comments_below()
+        }
+    }
+    while p.is("@") {
+        p.step()
+        p.comments()
+        let at = p.wrong("")
+        let what = p.name()?
+        match what {
+            "readonly" => {
+                if m.readonly { fail Wrong { what: "a second `@readonly`", ..at } }
+                m.readonly = true
+            },
+            "deletes" => p.arguments()?,
+            "auth" => {
+                if m.auth.len() > 0 { fail Wrong { what: "a second `@auth`", ..at } }
+                m.auth = p.rule()?
+            },
+            "sse" => {
+                if m.stream is .Some(_) { fail Wrong { what: "a second `@sse`", ..at } }
+                m.stream = .Some(p.stream(m.name)?)
+            },
+            _ => fail Wrong { what: "there is no `@$what` for a method", ..at },
+        }
+        p.comments_below()
+    }
+    p.behind_comment(mut doc)
+    m.doc = doc
+    m
+}
+
+/// `@auth(public)`, `@auth(trusted)` or `@auth("a.b", "c")`.
+priv fn Parser.rule(mut p: Parser) -> str fails { Wrong } {
+    p.want("(")?
+    p.comments()
+    if p.token().tok is .Ident { .. } {
+        let word = p.name()?
+        if word != "public" && word != "trusted" { fail p.wrong("`public`, `trusted` or a claim in quotes") }
+        p.want(")")?
+        return word
+    }
+    let rules: Vec<str> = [p.text()?]
+    p.comments()
+    while p.is(",") { p.step(); p.comments(); rules.push(p.text()?); p.comments() }
+    p.want(")")?
+    std.text.join(rules, ", ")
+}
+
+priv fn Parser.stream(mut p: Parser, method: str) -> Stream fails { Wrong } {
+    let out = Stream {}
+    if p.is("(") {
+        p.step()
+        p.comments()
+        while !p.is(")") {
+            let at = p.wrong("")
+            let key = p.name()?
+            p.comments()
+            p.want("=")?
+            p.comments()
+            match key {
+                "filter" => { out.filter = p.text()? },
+                "endpoint" => { out.endpoint = p.text()? },
+                "done" => { out.done = p.text()? },
+                "emits" => {
+                    p.want("[")?
+                    p.comments()
+                    while !p.is("]") {
+                        out.emits.push(p.text()?)
+                        p.comments()
+                        if p.is(",") { p.step(); p.comments() } else if !p.is("]") { fail p.wrong("`,` or `]`") }
+                    }
+                    p.want("]")?
+                },
+                _ => fail Wrong { what: "`@sse` has no `$key`", ..at },
+            }
+            p.comments()
+            if p.is(",") { p.step(); p.comments() } else if !p.is(")") { fail p.wrong("`,` or `)`") }
+        }
+        p.want(")")?
+    }
+    if out.emits.len() == 0 { out.emits = ["$method.data", "$method.done"] }
+    if out.done.len() == 0 { out.done = out.emits[out.emits.len() - 1].clone() }
+    out
+}

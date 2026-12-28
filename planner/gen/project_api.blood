@@ -1,0 +1,785 @@
+/// Written by `oschema` from the schema of `project`. Do not edit: it is written again.
+// ef0f3770c6b4890e project_whoami
+// 3aa8f6cf07523b0c project_create
+// d0d29ac606da99e1 project_remove
+// 0b090a1e8916b4d9 project_clone
+// 2cc61f1e616793c0 project_export
+// db604d943d759d10 project_import
+// 9a14e70b5f53ebb8 project_code_next
+// 9421b717f4c1600c purpose_review
+// 0a4ec4f43d373bf0 focus_open
+// 77ef6302eddba7f4 focus_rank
+// 6c5c507a3c699b0a focus_close
+// eb2a7793c6d661f6 beneficiary_get
+// 5f7461a1633f2af2 beneficiary_set
+// 88fc5ef3b337b93c beneficiary_delete
+// 66131cecc68e3034 beneficiary_list
+// 8b88098d73c3b612 beneficiary_list_full
+// 90a588d308917121 beneficiary_exists
+// 7980bc40dc197223 beneficiary_find
+// 9162bd9b0602333d beneficiary_page
+// 5b129774463a6129 beneficiary_page_full
+// b734c0291eb5f8c9 decision_get
+// 1da98f9c48956809 decision_set
+// 14debe0d36e75d59 decision_delete
+// 23fad4f312671e0d decision_list
+// f797acdc72bdd6d0 decision_list_full
+// 9b8e3340005fb9c7 decision_exists
+// d2a4a07d2effaaef decision_find
+// d54f98687a37031a decision_page
+// 7f8501759dcf1bdc decision_page_full
+// cf1efb4cdc4b7f67 focus_session_get
+// 97c43b305493606b focus_session_set
+// 842784277d9a6b4c focus_session_delete
+// 2ace3793d6608bde focus_session_list
+// 8daa870b6ae7549d focus_session_list_full
+// 025715e57ae1af09 focus_session_exists
+// df4be32d949b9fca focus_session_find
+// 63514035fa613b47 focus_session_page
+// 8a7ea86982ecd67c focus_session_page_full
+// afe58fc19361f4ee measure_get
+// c1eeb655ecb105ee measure_set
+// dc14e954c571a069 measure_delete
+// d0a25211c12fc1c7 measure_list
+// 33d71d468d536ce9 measure_list_full
+// b34fc7d22ecfc645 measure_exists
+// 320b96fd9b927b0e measure_find
+// b9f8db8bc0a1bb7f measure_page
+// e21c7acc93e5bc77 measure_page_full
+// e977a344d4a694e9 member_get
+// 8f7054f27f341e84 member_set
+// ef16b2319f2d5903 member_delete
+// e883629f775c0dba member_list
+// 5bb6209828626996 member_list_full
+// b84fd25d96c90bb0 member_exists
+// ea91db7335d0c628 member_find
+// 81e6e1237614f9c1 member_page
+// 0584f02516b5161e member_page_full
+// 5c4e619308bfbffa project_get
+// ac20a9d60eed4e37 project_set
+// 51a381bd0dcb4270 project_delete
+// 82476dfc6a77051d project_list
+// 1c0b6bd4430565e0 project_list_full
+// 0b5ff5cb4d277b15 project_exists
+// 3f8252cb509a88e9 project_find
+// 4227936ad2f5cb0d project_page
+// 8eeabb8bb80ff63f project_page_full
+// 80ac00c374e5f16e export
+// 4a201c5c385ce04d seed
+// 97e4fd68c3f7141b apply
+// 9da7878686d3256d plan
+namespace planner.project
+
+/// hero_planner.project — value types shared by every planner domain
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum ProjectState {
+    Active,
+    Paused,
+    Closed,
+}
+
+/// lead=project owner, member=contributor, viewer=read-only
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MemberRole {
+    Lead,
+    Member,
+    Viewer,
+}
+
+/// invited=invite sent, not joined; declined=invite declined; removed=the owner took them out; left=they left
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MemberState {
+    Invited,
+    Active,
+    Left,
+    Declined,
+    Removed,
+}
+
+/// per_use, percent: planned cost entered by hand on the booking
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum RateUnit {
+    OneTime,
+    Hour,
+    Day,
+    Week,
+    Month,
+    Year,
+    PerUse,
+    Percent,
+}
+
+/// Category of recorded project decision (focus, purpose, scope, budget, risk or other).
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum DecisionKind {
+    Focus,
+    Purpose,
+    Scope,
+    Budget,
+    Risk,
+    Other,
+}
+
+/// open=accepting ballots, closed=locked with agreed focus decision
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum SessionState {
+    Open,
+    Closed,
+}
+
+/// every kind an item ref, link end, booking or ledger entry can name
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum ItemKind {
+    Project,
+    Measure,
+    Swot,
+    Milestone,
+    Requirement,
+    Deliverable,
+    Card,
+    Board,
+    Member,
+    Resource,
+    CostCenter,
+    RevenueCenter,
+    Entry,
+    Decision,
+}
+
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct ItemRef {
+    pub kind: ItemKind,
+    pub sid: str,
+}
+
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct CheckItem {
+    pub text: str = "",
+    pub done: bool = false,
+}
+
+/// Project purpose statement, scope boundaries and last review record.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Purpose {
+    pub statement: str = "",
+    pub in_scope: std.Vec<str> = [],
+    pub out_of_scope: std.Vec<str> = [],
+    pub reviewed_at: std.Option<rpcbin.Time> = .None,
+    /// member sids
+    pub reviewed_by: std.Vec<str> = [],
+    pub changed_since_review: bool = false,
+}
+
+/// the agreed ranking from the last focus session
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Focus {
+    pub now: std.Vec<ItemRef> = [],
+    pub next: std.Vec<ItemRef> = [],
+    pub later: std.Vec<ItemRef> = [],
+    pub agreed_at: std.Option<rpcbin.Time> = .None,
+    /// ""=never agreed
+    pub decision_sid: str = "",
+}
+
+/// signal thresholds; 0 = use the default
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Thresholds {
+    /// default 14
+    pub due_soon_days: u32 = 0,
+    /// default 100
+    pub load_warn_pct: u32 = 0,
+    /// open items due in 30d; default 8
+    pub items_per_person: u32 = 0,
+    /// default 2
+    pub risk_margin_days: u32 = 0,
+    /// default 90
+    pub budget_warn_pct: u32 = 0,
+    /// default 4
+    pub pace_weeks: u32 = 0,
+    /// default 3
+    pub reminder_days: u32 = 0,
+}
+
+/// One member's now/next/later ranking in a focus session.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Ballot {
+    pub member_sid: str,
+    pub now: std.Vec<ItemRef> = [],
+    pub next: std.Vec<ItemRef> = [],
+    pub later: std.Vec<ItemRef> = [],
+    pub at: std.Option<rpcbin.Time> = .None,
+}
+
+/// One effort with one purpose; every other row names it by project_sid.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Project {
+    pub name: str,
+    /// one line
+    pub description: str = "",
+    pub state: ProjectState = .Active,
+    /// base currency, ISO 4217
+    pub currency: str = "EUR",
+    pub start: std.Option<rpcbin.Time> = .None,
+    pub end: std.Option<rpcbin.Time> = .None,
+    pub template: bool = false,
+    pub purpose: Purpose,
+    pub focus: Focus,
+    pub thresholds: Thresholds,
+    /// next code number per kind; server-owned
+    pub counters: std.Map<str, i64> = std.Map.new(),
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Name, about, email and pubkey are all a project keeps about a person.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Member {
+    pub project_sid: str,
+    pub name: str,
+    pub about: str = "",
+    pub email: str = "",
+    /// Communicator reaches the person by it; ""=not given yet
+    pub pubkey: str = "",
+    pub role: MemberRole = .Member,
+    pub state: MemberState = .Active,
+    /// days per month for this project
+    pub capacity_days: f64 = 20.0,
+    /// cost per rate_unit; leads only
+    pub rate: std.Option<f64> = .None,
+    pub rate_unit: std.Option<RateUnit> = .None,
+    /// ""=project currency
+    pub currency: str = "",
+    /// where booked days are costed; ""=none
+    pub cost_center_sid: str = "",
+    /// user_key, 40 hex lowercase; ""=not known (a person without a Hero)
+    pub person: str = "",
+    /// <user_key>@<64-hex router key>; ""=not on another Hero
+    pub address: str = "",
+    /// Communicator ShareInvite sid of the last invite sent; ""=none
+    pub invite_sid: str = "",
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Who the project serves.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Beneficiary {
+    pub project_sid: str,
+    pub who: str,
+    pub need: str = "",
+    /// how we know
+    pub evidence: str = "",
+    pub position: u32 = 0,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A success measure of the purpose; milestones prove it through links.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Measure {
+    pub project_sid: str,
+    pub code: str = "",
+    pub name: str,
+    /// free text: "100", "< 10 min"
+    pub target: str = "",
+    pub by: std.Option<rpcbin.Time> = .None,
+    /// ""=not measured
+    pub current: str = "",
+    pub current_at: std.Option<rpcbin.Time> = .None,
+    pub position: u32 = 0,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A dated record of what was decided, by whom, about which items.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Decision {
+    pub project_sid: str,
+    pub date: rpcbin.Time,
+    pub title: str,
+    pub note: str = "",
+    pub kind: DecisionKind = .Other,
+    /// member sids
+    pub by: std.Vec<str> = [],
+    pub about: std.Vec<ItemRef> = [],
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Members rank items now/next/later; closing it records the agreed focus.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct FocusSession {
+    pub project_sid: str,
+    pub opened_at: rpcbin.Time,
+    pub closes_at: std.Option<rpcbin.Time> = .None,
+    pub state: SessionState = .Open,
+    /// member sids
+    pub participants: std.Vec<str> = [],
+    pub ballots: std.Vec<Ballot> = [],
+    /// ""=not closed
+    pub decision_sid: str = "",
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// hero_planner.project — custom RPCs
+@derive(rpcbin.Wire, std.Json)
+pub struct Whoami {
+    /// caller's router-verified key; ""=the box itself or anonymous
+    pub key: str = "",
+    pub is_box: bool = false,
+}
+
+/// Lead member fields supplied when creating a project.
+@derive(rpcbin.Wire, std.Json)
+pub struct MemberSpec {
+    pub name: str,
+    pub about: str = "",
+    pub email: str = "",
+    pub pubkey: str = "",
+}
+
+/// Parameters for creating a new project with its lead and optional template.
+@derive(rpcbin.Wire, std.Json)
+pub struct ProjectCreateReq {
+    pub name: str,
+    pub description: str = "",
+    /// ""=EUR
+    pub currency: str = "",
+    pub lead: MemberSpec,
+    /// project sid; ""=empty project
+    pub from_template: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct ProjectCloneReq {
+    pub project_sid: str,
+    pub name: str,
+    /// true=template copy: no people, money, cards
+    pub structure_only: bool = false,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct CodeNextReq {
+    pub project_sid: str,
+    pub kind: ItemKind,
+    /// ""=the kind's letter; swot: S | W | O | T
+    pub prefix: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct PurposeReviewReq {
+    pub project_sid: str,
+    /// member sids who agreed
+    pub by: std.Vec<str> = [],
+    pub note: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FocusOpenReq {
+    pub project_sid: str,
+    pub participants: std.Vec<str> = [],
+    pub closes_at: std.Option<rpcbin.Time> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FocusRankReq {
+    pub session_sid: str,
+    pub ballot: Ballot,
+}
+
+/// Final agreed ranking and decision metadata to close a focus session.
+@derive(rpcbin.Wire, std.Json)
+pub struct FocusCloseReq {
+    pub session_sid: str,
+    pub now: std.Vec<ItemRef> = [],
+    pub next: std.Vec<ItemRef> = [],
+    pub later: std.Vec<ItemRef> = [],
+    pub title: str,
+    pub note: str = "",
+    pub by: std.Vec<str> = [],
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct ImportReq {
+    /// from project_export
+    pub json: str = "",
+    /// ""=keep the exported name
+    pub name: str = "",
+}
+
+/// Which `Beneficiary` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct BeneficiaryFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub who: std.Option<rpcbin.TextFilter> = .None,
+    pub need: std.Option<rpcbin.TextFilter> = .None,
+    pub evidence: std.Option<rpcbin.TextFilter> = .None,
+    pub position: std.Option<rpcbin.NumFilter> = .None,
+}
+
+/// One window of `Beneficiary` rows.
+@derive(rpcbin.Wire)
+pub struct BeneficiaryPageReq {
+    pub filter: std.Option<BeneficiaryFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Beneficiary` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct BeneficiaryPageResult {
+    pub items: std.Vec<Beneficiary> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Decision` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct DecisionFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub title: std.Option<rpcbin.TextFilter> = .None,
+    pub note: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.WordFilter> = .None,
+    pub by: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Decision` rows.
+@derive(rpcbin.Wire)
+pub struct DecisionPageReq {
+    pub filter: std.Option<DecisionFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Decision` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct DecisionPageResult {
+    pub items: std.Vec<Decision> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `FocusSession` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct FocusSessionFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+    pub participants: std.Option<rpcbin.TextFilter> = .None,
+    pub decision_sid: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `FocusSession` rows.
+@derive(rpcbin.Wire)
+pub struct FocusSessionPageReq {
+    pub filter: std.Option<FocusSessionFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `FocusSession` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct FocusSessionPageResult {
+    pub items: std.Vec<FocusSession> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Measure` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct MeasureFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub code: std.Option<rpcbin.TextFilter> = .None,
+    pub name: std.Option<rpcbin.TextFilter> = .None,
+    pub target: std.Option<rpcbin.TextFilter> = .None,
+    pub current: std.Option<rpcbin.TextFilter> = .None,
+    pub position: std.Option<rpcbin.NumFilter> = .None,
+}
+
+/// One window of `Measure` rows.
+@derive(rpcbin.Wire)
+pub struct MeasurePageReq {
+    pub filter: std.Option<MeasureFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Measure` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct MeasurePageResult {
+    pub items: std.Vec<Measure> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Member` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct MemberFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub name: std.Option<rpcbin.TextFilter> = .None,
+    pub about: std.Option<rpcbin.TextFilter> = .None,
+    pub email: std.Option<rpcbin.TextFilter> = .None,
+    pub pubkey: std.Option<rpcbin.TextFilter> = .None,
+    pub role: std.Option<rpcbin.WordFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+    pub capacity_days: std.Option<rpcbin.NumFilter> = .None,
+    pub rate: std.Option<rpcbin.NumFilter> = .None,
+    pub rate_unit: std.Option<rpcbin.WordFilter> = .None,
+    pub currency: std.Option<rpcbin.TextFilter> = .None,
+    pub cost_center_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub person: std.Option<rpcbin.TextFilter> = .None,
+    pub address: std.Option<rpcbin.TextFilter> = .None,
+    pub invite_sid: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Member` rows.
+@derive(rpcbin.Wire)
+pub struct MemberPageReq {
+    pub filter: std.Option<MemberFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Member` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct MemberPageResult {
+    pub items: std.Vec<Member> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Project` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct ProjectFindParams {
+    pub name: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub state: std.Option<rpcbin.WordFilter> = .None,
+    pub currency: std.Option<rpcbin.TextFilter> = .None,
+    pub template: std.Option<rpcbin.FlagFilter> = .None,
+}
+
+/// One window of `Project` rows.
+@derive(rpcbin.Wire)
+pub struct ProjectPageReq {
+    pub filter: std.Option<ProjectFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Project` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct ProjectPageResult {
+    pub items: std.Vec<Project> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// One window of sids.
+@derive(rpcbin.Wire, std.Json)
+pub struct SidPage {
+    pub sids: std.Vec<str> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// The order a window is cut in.
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum PageOrder {
+    SidAsc,
+    SidDesc,
+}
+
+/// Projects, their people, purpose, focus and decisions; codes, export and import.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "project")
+pub service ProjectApi {
+    /// returns caller's router-verified key and whether it is the local box
+    fn project_whoami() -> Whoami fails { rpcbin.Fault }
+    /// + lead member, purpose, default board
+    fn project_create(req: ProjectCreateReq) -> Project fails { rpcbin.Fault }
+    /// deletes the project and every row in it; returns rows deleted
+    fn project_remove(project_sid: str) -> u32 fails { rpcbin.Fault }
+    /// duplicates a project and its items (or structure only when structure_only=true)
+    fn project_clone(req: ProjectCloneReq) -> Project fails { rpcbin.Fault }
+    /// serializes the entire project and all its rows as a JSON snapshot
+    fn project_export(project_sid: str) -> str fails { rpcbin.Fault }
+    /// creates a new project from a project_export JSON snapshot
+    fn project_import(req: ImportReq) -> Project fails { rpcbin.Fault }
+    /// M3, R14, D2, C88, T4; never reused
+    fn project_code_next(req: CodeNextReq) -> str fails { rpcbin.Fault }
+    /// marks purpose as reviewed by the given members and logs a decision
+    fn purpose_review(req: PurposeReviewReq) -> Decision fails { rpcbin.Fault }
+    /// opens a new focus ranking session for the listed participants
+    fn focus_open(req: FocusOpenReq) -> FocusSession fails { rpcbin.Fault }
+    /// records or updates one member's ballot in an open focus session
+    fn focus_rank(req: FocusRankReq) -> FocusSession fails { rpcbin.Fault }
+    /// sets Project.focus
+    fn focus_close(req: FocusCloseReq) -> Decision fails { rpcbin.Fault }
+}
+
+/// The methods of the stored types. `ProjectRows.Stored` does them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "project")
+pub service ProjectRows {
+    /// One `Beneficiary`.
+    fn beneficiary_get(sid: str) -> Beneficiary fails { rpcbin.Fault }
+    /// Makes a `Beneficiary`, or changes the one with this sid. Gives its sid.
+    fn beneficiary_set(data: Beneficiary) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn beneficiary_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Beneficiary`.
+    fn beneficiary_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Beneficiary`, whole.
+    fn beneficiary_list_full() -> std.Vec<Beneficiary> fails { rpcbin.Fault }
+    /// Whether this `Beneficiary` is there.
+    fn beneficiary_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn beneficiary_find(params: std.Option<BeneficiaryFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn beneficiary_page(req: std.Option<BeneficiaryPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn beneficiary_page_full(req: std.Option<BeneficiaryPageReq>) -> BeneficiaryPageResult fails { rpcbin.Fault }
+    /// One `Decision`.
+    fn decision_get(sid: str) -> Decision fails { rpcbin.Fault }
+    /// Makes a `Decision`, or changes the one with this sid. Gives its sid.
+    fn decision_set(data: Decision) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn decision_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Decision`.
+    fn decision_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Decision`, whole.
+    fn decision_list_full() -> std.Vec<Decision> fails { rpcbin.Fault }
+    /// Whether this `Decision` is there.
+    fn decision_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn decision_find(params: std.Option<DecisionFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn decision_page(req: std.Option<DecisionPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn decision_page_full(req: std.Option<DecisionPageReq>) -> DecisionPageResult fails { rpcbin.Fault }
+    /// One `FocusSession`.
+    fn focus_session_get(sid: str) -> FocusSession fails { rpcbin.Fault }
+    /// Makes a `FocusSession`, or changes the one with this sid. Gives its sid.
+    fn focus_session_set(data: FocusSession) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn focus_session_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `FocusSession`.
+    fn focus_session_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `FocusSession`, whole.
+    fn focus_session_list_full() -> std.Vec<FocusSession> fails { rpcbin.Fault }
+    /// Whether this `FocusSession` is there.
+    fn focus_session_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn focus_session_find(params: std.Option<FocusSessionFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn focus_session_page(req: std.Option<FocusSessionPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn focus_session_page_full(req: std.Option<FocusSessionPageReq>) -> FocusSessionPageResult fails { rpcbin.Fault }
+    /// One `Measure`.
+    fn measure_get(sid: str) -> Measure fails { rpcbin.Fault }
+    /// Makes a `Measure`, or changes the one with this sid. Gives its sid.
+    fn measure_set(data: Measure) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn measure_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Measure`.
+    fn measure_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Measure`, whole.
+    fn measure_list_full() -> std.Vec<Measure> fails { rpcbin.Fault }
+    /// Whether this `Measure` is there.
+    fn measure_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn measure_find(params: std.Option<MeasureFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn measure_page(req: std.Option<MeasurePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn measure_page_full(req: std.Option<MeasurePageReq>) -> MeasurePageResult fails { rpcbin.Fault }
+    /// One `Member`.
+    fn member_get(sid: str) -> Member fails { rpcbin.Fault }
+    /// Makes a `Member`, or changes the one with this sid. Gives its sid.
+    fn member_set(data: Member) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn member_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Member`.
+    fn member_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Member`, whole.
+    fn member_list_full() -> std.Vec<Member> fails { rpcbin.Fault }
+    /// Whether this `Member` is there.
+    fn member_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn member_find(params: std.Option<MemberFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn member_page(req: std.Option<MemberPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn member_page_full(req: std.Option<MemberPageReq>) -> MemberPageResult fails { rpcbin.Fault }
+    /// One `Project`.
+    fn project_get(sid: str) -> Project fails { rpcbin.Fault }
+    /// Makes a `Project`, or changes the one with this sid. Gives its sid.
+    fn project_set(data: Project) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn project_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Project`.
+    fn project_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Project`, whole.
+    fn project_list_full() -> std.Vec<Project> fails { rpcbin.Fault }
+    /// Whether this `Project` is there.
+    fn project_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn project_find(params: std.Option<ProjectFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn project_page(req: std.Option<ProjectPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn project_page_full(req: std.Option<ProjectPageReq>) -> ProjectPageResult fails { rpcbin.Fault }
+    /// Writes every row to `<dir>/<Type>/<sid>.otoml`.
+    fn export(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Reads the rows of `<dir>`, and sets each.
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Makes the store the same as `<dir>`, and changes only what differs.
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault }
+    /// What `apply` would change. Nothing is written.
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault }
+}

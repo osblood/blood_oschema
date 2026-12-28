@@ -1,0 +1,18 @@
+/// What the domain `work` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace planner.work
+
+pub layer WorkApi.Live: WorkApi needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Caller } {
+    fn work_mine() -> std.Vec<MyItem> fails { rpcbin.Fault } {
+        let me = planner.person()
+        let out: std.Vec<MyItem> = []
+        // This Hero itself is nobody, and owns nothing.
+        if me.len() == 0 { return out }
+        for p in store.all<planner.project.Project>()? {
+            if p.template || p.state == .Closed { continue }
+            let c = planner.calc(planner.load(planner.sid_of(p))?, planner.now())
+            for m in c.d.members { if m.person == me { for x in c.mine(planner.sid_of(m)) { out.push(x.clone()) }; break } }
+        }
+        planner.in_my_order(mut out)
+        out
+    }
+}

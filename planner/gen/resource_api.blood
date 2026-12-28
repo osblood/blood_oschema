@@ -1,0 +1,221 @@
+/// Written by `oschema` from the schema of `resource`. Do not edit: it is written again.
+// e66ef073c31cae8e booking_get
+// b674a0c51f7a3f56 booking_set
+// 7359c3835795c491 booking_delete
+// 1bfca57f256eef26 booking_list
+// 83077b301faf9a38 booking_list_full
+// f3ec26976b946e50 booking_exists
+// 551fe1260ead9859 booking_find
+// 021d369b4d00e7d1 booking_page
+// 7422a653b97bcd43 booking_page_full
+// 6b3af9538071cd02 resource_get
+// 2c343a9119add8dc resource_set
+// e02364cf78c28bd3 resource_delete
+// 4c8e81382366ca05 resource_list
+// cb8c40d426a43e71 resource_list_full
+// 090aec7bcdb9118a resource_exists
+// 600d70e5ac9a94b9 resource_find
+// 260e2d199530d112 resource_page
+// c0aaabab5b167e48 resource_page_full
+// 7a412e492db9d77a export
+// fd853ac120bff6e3 seed
+// f3a52f87d1e03d64 apply
+// b5950ce04d4e7138 plan
+namespace planner.resource
+
+/// who a booking books
+@derive(rpcbin.Wire, store.Obin, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum BookingTarget {
+    Member,
+    Resource,
+}
+
+/// A place, a piece of equipment, a service, or a project's own kind.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Resource {
+    pub project_sid: str,
+    pub name: str,
+    pub description: str = "",
+    /// open: place, equipment, service, …
+    pub kind: str = "place",
+    /// ?=no limit
+    pub capacity: std.Option<f64> = .None,
+    /// people, desks, units, nodes
+    pub capacity_unit: str = "",
+    pub rate: std.Option<f64> = .None,
+    pub rate_unit: std.Option<planner.project.RateUnit> = .None,
+    /// ""=project currency
+    pub currency: str = "",
+    pub owner_sid: str,
+    /// places
+    pub address: str = "",
+    /// where its planned cost lands; ""=none
+    pub cost_center_sid: str = "",
+    pub available_from: std.Option<rpcbin.Time> = .None,
+    pub available_to: std.Option<rpcbin.Time> = .None,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// An item uses a person or a resource: how much, from when to when.
+@derive(rpcbin.Wire, store.Obin, std.Json)
+pub struct Booking {
+    pub project_sid: str,
+    pub item_kind: planner.project.ItemKind,
+    pub item_sid: str,
+    pub target: BookingTarget = .Member,
+    pub target_sid: str,
+    pub amount: f64 = 0.0,
+    /// day, hour, unit, percent, …
+    pub unit: str = "day",
+    pub r#from: std.Option<rpcbin.Time> = .None,
+    pub to: std.Option<rpcbin.Time> = .None,
+    pub note: str = "",
+    /// ?=amount × rate
+    pub planned_cost: std.Option<f64> = .None,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Which `Booking` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct BookingFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub item_kind: std.Option<rpcbin.WordFilter> = .None,
+    pub item_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub target: std.Option<rpcbin.WordFilter> = .None,
+    pub target_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub amount: std.Option<rpcbin.NumFilter> = .None,
+    pub unit: std.Option<rpcbin.TextFilter> = .None,
+    pub note: std.Option<rpcbin.TextFilter> = .None,
+    pub planned_cost: std.Option<rpcbin.NumFilter> = .None,
+}
+
+/// One window of `Booking` rows.
+@derive(rpcbin.Wire)
+pub struct BookingPageReq {
+    pub filter: std.Option<BookingFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Booking` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct BookingPageResult {
+    pub items: std.Vec<Booking> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// Which `Resource` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct ResourceFindParams {
+    pub project_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub name: std.Option<rpcbin.TextFilter> = .None,
+    pub description: std.Option<rpcbin.TextFilter> = .None,
+    pub kind: std.Option<rpcbin.TextFilter> = .None,
+    pub capacity: std.Option<rpcbin.NumFilter> = .None,
+    pub capacity_unit: std.Option<rpcbin.TextFilter> = .None,
+    pub rate: std.Option<rpcbin.NumFilter> = .None,
+    pub rate_unit: std.Option<rpcbin.WordFilter> = .None,
+    pub currency: std.Option<rpcbin.TextFilter> = .None,
+    pub owner_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub address: std.Option<rpcbin.TextFilter> = .None,
+    pub cost_center_sid: std.Option<rpcbin.TextFilter> = .None,
+}
+
+/// One window of `Resource` rows.
+@derive(rpcbin.Wire)
+pub struct ResourcePageReq {
+    pub filter: std.Option<ResourceFindParams> = .None,
+    pub offset: std.Option<u64> = .None,
+    pub limit: std.Option<u64> = .None,
+    pub order: std.Option<PageOrder> = .None,
+}
+
+/// One window of `Resource` rows.
+@derive(rpcbin.Wire, std.Json)
+pub struct ResourcePageResult {
+    pub items: std.Vec<Resource> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// One window of sids.
+@derive(rpcbin.Wire, std.Json)
+pub struct SidPage {
+    pub sids: std.Vec<str> = [],
+    pub total: std.Option<u64> = .None,
+    /// Absent at the end.
+    pub next_offset: std.Option<u64> = .None,
+}
+
+/// The order a window is cut in.
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum PageOrder {
+    SidAsc,
+    SidDesc,
+}
+
+/// The methods of the stored types. `ResourceRows.Stored` does them.
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "resource")
+pub service ResourceRows {
+    /// One `Booking`.
+    fn booking_get(sid: str) -> Booking fails { rpcbin.Fault }
+    /// Makes a `Booking`, or changes the one with this sid. Gives its sid.
+    fn booking_set(data: Booking) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn booking_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Booking`.
+    fn booking_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Booking`, whole.
+    fn booking_list_full() -> std.Vec<Booking> fails { rpcbin.Fault }
+    /// Whether this `Booking` is there.
+    fn booking_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn booking_find(params: std.Option<BookingFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn booking_page(req: std.Option<BookingPageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn booking_page_full(req: std.Option<BookingPageReq>) -> BookingPageResult fails { rpcbin.Fault }
+    /// One `Resource`.
+    fn resource_get(sid: str) -> Resource fails { rpcbin.Fault }
+    /// Makes a `Resource`, or changes the one with this sid. Gives its sid.
+    fn resource_set(data: Resource) -> str fails { rpcbin.Fault }
+    /// False: it was not there.
+    fn resource_delete(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sid of each `Resource`.
+    fn resource_list() -> std.Vec<str> fails { rpcbin.Fault }
+    /// Each `Resource`, whole.
+    fn resource_list_full() -> std.Vec<Resource> fails { rpcbin.Fault }
+    /// Whether this `Resource` is there.
+    fn resource_exists(sid: str) -> bool fails { rpcbin.Fault }
+    /// The sids that match, at most 10000.
+    fn resource_find(params: std.Option<ResourceFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    /// One window of sids, at most 1000.
+    fn resource_page(req: std.Option<ResourcePageReq>) -> SidPage fails { rpcbin.Fault }
+    /// One window of rows, at most 200.
+    fn resource_page_full(req: std.Option<ResourcePageReq>) -> ResourcePageResult fails { rpcbin.Fault }
+    /// Writes every row to `<dir>/<Type>/<sid>.otoml`.
+    fn export(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Reads the rows of `<dir>`, and sets each.
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault }
+    /// Makes the store the same as `<dir>`, and changes only what differs.
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault }
+    /// What `apply` would change. Nothing is written.
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault }
+}

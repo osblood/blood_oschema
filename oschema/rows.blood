@@ -1,0 +1,238 @@
+/// The part of a domain that is stored: what `store` must know of each type, and the layer that does
+/// its methods. All of it follows from the schema, so all of it is written here.
+namespace oschema
+
+/// How a value is written down in the index: the helper of `store`, and the kind of its column.
+priv fn cell_kind(s: Schema, d: Domain, f: Field) -> Option<(str, str)> {
+    let at = s.behind(d, f.ty)
+    if s.nodes[at] is Ty.List { of } {
+        let one = s.behind(d, of)
+        return if s.words(one) is .Some(_) || s.nodes[one] is Ty.Prim { name: "str" } { .Some(("list", "str")) } else { .None }
+    }
+    if s.words(at) is .Some(_) { return .Some(("word", "str")) }
+    let Ty.Prim { name } = s.nodes[at] else { return .None }
+    match name {
+        "str" => .Some(("word", "str")),
+        "bool" => .Some(("flag", "bool")),
+        "u8" | "u16" | "u32" | "u64" => .Some(("count", "u64")),
+        "i8" | "i16" | "i32" | "i64" => .Some(("whole", "i64")),
+        "f32" | "f64" => .Some(("real", "f64")),
+        _ => .None,
+    }
+}
+
+priv fn wrong(d: Domain, what: str) -> Wrong { Wrong { file: d.name.clone(), line: 0, column: 0, what: what.clone() } }
+
+/// `x` as the text, the number or the flag that the index and a filter work with.
+priv fn plain(s: Schema, d: Domain, ty: u64, x: str) -> str {
+    let at = s.behind(d, ty)
+    if s.words(at) is .Some(_) { return "store.word($x)" }
+    match s.nodes[at] {
+        Ty.Prim { name } => match name {
+            "u8" | "u16" | "u32" => "$x.to_u64()",
+            "i8" | "i16" | "i32" => "$x.to_i64()",
+            "f32" => "$x.to_f64()",
+            _ => x.clone(),
+        },
+        _ => x.clone(),
+    }
+}
+
+/// The cell of field `f` of the row `x`.
+priv fn cell(s: Schema, d: Domain, f: Field) -> str fails { Wrong } {
+    let .Some((helper, _)) = cell_kind(s, d, f) else { fail wrong(d, "`${f.name}`: a field of this type cannot have `@index` or `@unique`") }
+    let x = "x.${word(f.name)}"
+    if f.optional && f.default is .None { "if $x is .Some(o) { ${made(s, d, f, helper, "o")} } else { store.Cell { field: ${quoted(f.name)} } }" } else { made(s, d, f, helper, x) }
+}
+
+priv fn made(s: Schema, d: Domain, f: Field, helper: str, from: str) -> str {
+    if helper != "list" { return "store.${helper}_cell(${quoted(f.name)}, ${plain(s, d, f.ty, from)})" }
+    let of = if s.nodes[s.behind(d, f.ty)] is Ty.List { of: x } { x } else { f.ty }
+    let copy = if s.words(s.behind(d, of)) is .Some(_) { "" } else { ".clone()" }
+    "store.list_cell(${quoted(f.name)}, [${plain(s, d, of, "v")}$copy for v in $from])"
+}
+
+/// The `@index` fields of a domain in the order of the Rust library: by type, each name once.
+priv fn index_fields(s: Schema, d: Domain) -> Vec<(str, str)> fails { Wrong } {
+    let out: Vec<(str, str)> = []
+    for r in roots(d) {
+        let Ty.Object { fields } = s.nodes[r.ty].clone() else { continue }
+        for f in fields {
+            if !f.index { continue }
+            let .Some((_, kind)) = cell_kind(s, d, f) else { fail wrong(d, "`${r.name}.${f.name}`: a field of this type cannot have `@index`") }
+            let had = false
+            for (n, _) in out { if n == f.name { had = true } }
+            if !had { out.push((f.name.clone(), kind)) }
+        }
+    }
+    out
+}
+
+/// Every field, in any domain, that forbids to delete a row of `kind`.
+priv fn holders_of(s: Schema, home: Domain, title: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for d in s.domains {
+        for r in roots(d) {
+            let Ty.Object { fields } = s.nodes[r.ty].clone() else { continue }
+            for f in fields {
+                let .Some(p) = f.points else { continue }
+                let at = if p.domain.len() > 0 { p.domain.clone() } else { d.name.clone() }
+                if !p.restrict || p.to != title || at != home.name { continue }
+                let list = s.nodes[s.behind(d, f.ty)] is Ty.List { .. }
+                out.push("store.Holder { domain: ${quoted(d.name)}, kind: ${quoted(snake(r.name))}, title: ${quoted(r.name)}, field: ${quoted(f.name)}, list: $list }")
+            }
+        }
+    }
+    out
+}
+
+priv fn listed(mut out: str, head: str, parts: Vec<str>) {
+    if parts.len() == 0 { return () }
+    out.push("    $head {\n        [\n")
+    for p in parts { out.push("            $p,\n") }
+    out.push("        ]\n    }\n")
+}
+
+/// `impl store.Row for Card`.
+priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
+    let Ty.Object { fields } = s.nodes[r.ty].clone() else { return "" }
+    let name = word(r.name)
+    let out = "impl store.Row for $name {\n"
+    out.push("    fn domain() -> str { ${quoted(d.name)} }\n    fn kind() -> str { ${quoted(snake(r.name))} }\n    fn title() -> str { ${quoted(r.name)} }\n")
+    out.push("    fn sid(x: Self) -> str { (x.sid ?? \"\").clone() }\n    fn made_at(x: Self) -> str { (x.created_at ?? \"\").clone() }\n")
+    out.push("    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {\n        x.sid = .Some(sid.clone())\n        x.created_at = .Some(made_at.clone())\n        x.updated_at = .Some(now.clone())\n    }\n")
+    let checks = ""
+    for f in fields {
+        let v = "x.${word(f.name)}"
+        let calls = ""
+        let from = if f.optional && f.default is .None { "o" } else { v.clone() }
+        if f.nonblank { calls.push("store.nonblank(${quoted(f.name)}, $from)?; ") }
+        if f.least > 0 { calls.push("store.at_least(${quoted(f.name)}, $from.len(), ${f.least})?; ") }
+        if calls.len() == 0 { continue }
+        checks.push(if from == "o" { "        if $v is .Some(o) { ${calls.trim_end()[0..calls.trim_end().len() - 1]} }\n" } else { "        ${calls.trim_end()[0..calls.trim_end().len() - 1]}\n" })
+    }
+    if checks.len() > 0 { out.push("    fn check(x: Self) fails { rpcbin.Fault } {\n$checks    }\n") }
+    if index_fields(s, d)?.len() > 0 { out.push("    fn index_fields() -> std.Vec<(str, str)> { index_fields() }\n") }
+    let cells: Vec<str> = []
+    let only: Vec<str> = []
+    let points: Vec<str> = []
+    for f in fields {
+        if f.index { cells.push(cell(s, d, f)?) }
+        if f.unique is .Some(u) {
+            let within: Vec<str> = []
+            for w in u.within { for g in fields { if g.name == w { within.push(cell(s, d, g)?) } } }
+            only.push("store.Only { field: ${quoted(f.name)}, value: ${cell(s, d, f)?}, fold: ${u.fold}, within: [${std.text.join(within, ", ")}] }")
+            if !f.index { fail wrong(d, "`${r.name}.${f.name}`: `@unique` needs `@index`") }
+        }
+        if f.points is .Some(p) {
+            let x = "x.${word(f.name)}"
+            let list = s.nodes[s.behind(d, f.ty)] is Ty.List { .. }
+            let sids = if list { "$x.clone()" } else if f.optional { "if $x is .Some(o) { [o.clone()] } else { [] }" } else { "[$x.clone()]" }
+            let home = if p.domain.len() > 0 { p.domain.clone() } else { d.name.clone() }
+            points.push("store.Point { field: ${quoted(f.name)}, domain: ${quoted(home)}, kind: ${quoted(snake(p.to))}, title: ${quoted(p.to)}, sids: $sids }")
+        }
+    }
+    listed(mut out, "fn cells(x: Self) -> std.Vec<store.Cell>", cells)
+    listed(mut out, "fn only(x: Self) -> std.Vec<store.Only>", only)
+    listed(mut out, "fn points(x: Self) -> std.Vec<store.Point>", points)
+    listed(mut out, "fn holders() -> std.Vec<store.Holder>", holders_of(s, d, r.name))
+    out.push("}\n\n")
+    out
+}
+
+/// `from` as its filter takes it: every number as `f64`.
+priv fn asked(s: Schema, d: Domain, ty: u64, number: bool, from: str) -> str {
+    let t = plain(s, d, ty, from)
+    if !number || t.ends_with(".to_f64()") { return t }
+    if s.nodes[s.behind(d, ty)] is Ty.Prim { name } && name == "f64" { t } else { "$t.to_f64()" }
+}
+
+/// Which rows a filter keeps, and what of it the index looks up.
+priv fn filter_fns(s: Schema, d: Domain, r: Def, params: Vec<Field>) -> str {
+    let Ty.Object { fields } = s.nodes[r.ty].clone() else { return "" }
+    let kind = snake(r.name)
+    let keep = ""
+    let every: Vec<str> = []
+    let looks = ""
+    let outside = ""
+    for p in params {
+        for f in fields {
+            if f.name != p.name { continue }
+            let (q, x) = ("f.${word(f.name)}", "x.${word(f.name)}")
+            every.push("$q is .None")
+            if !f.index { outside.push("    if $q is .Some(_) { fail store.not_indexed(verb, ${quoted(r.name)}, ${quoted(f.name)}) }\n"); continue }
+            let at = s.behind(d, f.ty)
+            let list = s.nodes[at] is Ty.List { .. }
+            let one = if s.nodes[at] is Ty.List { of } { of } else { f.ty }
+            let number = p.ty < s.nodes.len() && s.nodes[p.ty] is Ty.Filter { kind: "num" }
+            let passes = if f.optional && f.default is .None { "$x is .Some(o) && q.passes(${asked(s, d, one, number, "o")})" } else { "q.passes(${asked(s, d, one, number, x)})" }
+            if list { keep.push("    if $q is .Some(q) {\n        let any = false\n        for v in $x { if q.passes(${asked(s, d, one, number, "v")}) { any = true } }\n        if !any { return false }\n    }\n") } else { keep.push("    if $q is .Some(q) && !($passes) { return false }\n") }
+            if s.nodes[p.ty] is Ty.Filter { kind: k } && (k == "text" || k == "word") {
+                looks.push("    if $q is .Some(q) && q.exact() is .Some(v) { out.push(store.${if list { "list_cell(${quoted(f.name)}, [v.clone()])" } else { "word_cell(${quoted(f.name)}, v)" }}) }\n")
+            }
+        }
+    }
+    let ty = "${r.name}FindParams"
+    let out = "priv fn ${kind}_kept(x: ${word(r.name)}, f: $ty) -> bool {\n${keep}    true\n}\n\n"
+    out.push("priv fn ${kind}_looked_up(f: $ty) -> std.Vec<store.Cell> {\n    let out: std.Vec<store.Cell> = []\n${looks}    out\n}\n\n")
+    out.push("priv fn ${kind}_found(verb: str, given: std.Option<$ty>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {\n    let f = given ?? $ty {}\n$outside")
+    out.push("    let every = ${std.text.join(every, " && ")}\n    store.matching<${word(r.name)}>(verb, every, ${kind}_looked_up(f)) { x => ${kind}_kept(x, f) }?\n}\n\n")
+    out
+}
+
+priv fn page_method(d: Domain, r: Def, filtered: bool, full: bool) -> str {
+    let kind = snake(r.name)
+    let verb = if full { "page_full" } else { "page" }
+    let found = if filtered { "${kind}_found(\"$verb\", r.filter)?" } else { "store.sids<${word(r.name)}>()?" }
+    let most = if full { "store.PAGE_FULL_MOST" } else { "store.PAGE_MOST" }
+    let shown = if full { "${r.name}PageResult { items: store.rows_of<${word(r.name)}>(w.sids)?, total: .Some(w.total), next_offset: w.next }" } else { "SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }" }
+    "        let r = req ?? ${r.name}PageReq {}\n        let w = store.window($found, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), $most)?\n        $shown\n"
+}
+
+/// `gen/<domain>_rows.blood`, or `.None` when nothing of this domain is stored.
+pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } {
+    let all = roots(d)
+    if all.len() == 0 { return .None }
+    let out = "/// Written by `oschema` from the schema of `${d.name}`: how its types are stored. Do not edit: it is\n/// written again. Your own rules for a type stand in `${d.name}_rules.blood`.\nnamespace $pkg.${d.name}\n\n"
+    let fields = index_fields(s, d)?
+    if fields.len() > 0 {
+        out.push("/// The columns of the index of this domain.\npriv fn index_fields() -> std.Vec<(str, str)> {\n    [${std.text.join(["(${quoted(n)}, ${quoted(k)})" for (n, k) in fields], ", ")}]\n}\n\n")
+    }
+    let layer = ""
+    let opens = ""
+    let w = Writer { s, d, pkg: pkg.clone() }
+    for r in all {
+        out.push(row_impl(s, d, r)?)
+        let kind = snake(r.name)
+        let t = word(r.name)
+        let filtered = false
+        if d.find("${r.name}FindParams") is .Some(at) && s.nodes[d.defs[at].ty].clone() is Ty.Object { fields: params } { filtered = true; out.push(filter_fns(s, d, r, params)) }
+        opens.push("        store.index_all<$t>()?\n")
+        for m in methods_of(d, true) {
+            let body = if m.name == "${kind}_get" { "{ store.get<$t>(sid)? }" }
+                else if m.name == "${kind}_set" { "{ store.sent<$t>(data)? }" }
+                else if m.name == "${kind}_delete" { "{ store.delete<$t>(sid)? }" }
+                else if m.name == "${kind}_exists" { "{ store.exists<$t>(sid)? }" }
+                else if m.name == "${kind}_list" { "{ store.sids<$t>()? }" }
+                else if m.name == "${kind}_list_full" { "{ store.all<$t>()? }" }
+                else if m.name == "${kind}_find" { "{ ${kind}_found(\"find\", params)? }" }
+                else if m.name == "${kind}_page" { "{\n${page_method(d, r, filtered, false)}    }" }
+                else if m.name == "${kind}_page_full" { "{\n${page_method(d, r, filtered, true)}    }" }
+                else if m.name == "${kind}_search" { "{ rpcbin.not_made(\"${m.name}\")? }" }
+                else { "" }
+            if body.len() > 0 { layer.push("    ${w.signature(m)?} $body\n") }
+        }
+    }
+    for m in methods_of(d, true) { if m.name == "export" || m.name == "seed" || m.name == "apply" || m.name == "plan" { layer.push("    ${w.signature(m)?} { rpcbin.not_made(\"${m.name}\")? }\n") } }
+    out.push("/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.\npub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {\n")
+    out.push(if fields.len() > 0 { "    if store.open<${word(all[0].name)}>()? {\n$opens    }\n}\n\n" } else { "    ()\n}\n\n" })
+    out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock } {\n$layer}\n")
+    .Some(out)
+}
+
+/// A first version of the rules of a domain: made once, and yours after that.
+pub fn starter_rules(d: Domain, pkg: str) -> str {
+    let out = "/// The rules of `${d.name}` that its schema cannot say. This file is yours: `oschema` made it once.\n///\n/// `fn before(mut x: Self) fails { rpcbin.Fault }` looks at a row before it is written: it refuses\n/// the row, or puts it right. `store.Rules` has the others. Without them a type has only the rules of the schema.\nnamespace $pkg.${d.name}\n\n"
+    for r in roots(d) { out.push("impl store.Rules for ${word(r.name)} {}\n") }
+    out
+}

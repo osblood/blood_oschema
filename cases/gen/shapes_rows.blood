@@ -1,0 +1,85 @@
+/// Written by `oschema` from the schema of `shapes`: how its types are stored. Do not edit: it is
+/// written again. Your own rules for a type stand in `shapes_rules.blood`.
+namespace cases.shapes
+
+/// The columns of the index of this domain.
+priv fn index_fields() -> std.Vec<(str, str)> {
+    [("title", "str")]
+}
+
+impl store.Row for Note {
+    fn domain() -> str { "shapes" }
+    fn kind() -> str { "note" }
+    fn title() -> str { "Note" }
+    fn sid(x: Self) -> str { (x.sid ?? "").clone() }
+    fn made_at(x: Self) -> str { (x.created_at ?? "").clone() }
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str) {
+        x.sid = .Some(sid.clone())
+        x.created_at = .Some(made_at.clone())
+        x.updated_at = .Some(now.clone())
+    }
+    fn check(x: Self) fails { rpcbin.Fault } {
+        store.nonblank("title", x.title)?
+    }
+    fn index_fields() -> std.Vec<(str, str)> { index_fields() }
+    fn cells(x: Self) -> std.Vec<store.Cell> {
+        [
+            store.word_cell("title", x.title),
+        ]
+    }
+}
+
+priv fn note_kept(x: Note, f: NoteFindParams) -> bool {
+    if f.title is .Some(q) && !(q.passes(x.title)) { return false }
+    true
+}
+
+priv fn note_looked_up(f: NoteFindParams) -> std.Vec<store.Cell> {
+    let out: std.Vec<store.Cell> = []
+    if f.title is .Some(q) && q.exact() is .Some(v) { out.push(store.word_cell("title", v)) }
+    out
+}
+
+priv fn note_found(verb: str, given: std.Option<NoteFindParams>) -> std.Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let f = given ?? NoteFindParams {}
+    if f.level is .Some(_) { fail store.not_indexed(verb, "Note", "level") }
+    if f.stars is .Some(_) { fail store.not_indexed(verb, "Note", "stars") }
+    if f.open is .Some(_) { fail store.not_indexed(verb, "Note", "open") }
+    if f.tags is .Some(_) { fail store.not_indexed(verb, "Note", "tags") }
+    if f.text is .Some(_) { fail store.not_indexed(verb, "Note", "text") }
+    let every = f.title is .None && f.level is .None && f.stars is .None && f.open is .None && f.tags is .None && f.text is .None
+    store.matching<Note>(verb, every, note_looked_up(f)) { x => note_kept(x, f) }?
+}
+
+/// Makes the index of this domain when there is none, or when it lacks a field. Called at the start.
+pub fn open_rows() needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if store.open<Note>()? {
+        store.index_all<Note>()?
+    }
+}
+
+/// The methods of the stored types.
+pub layer ShapesRows.Stored: ShapesRows needs { sql.Db, store.Place, std.sys.Clock } {
+    fn note_get(sid: str) -> Note fails { rpcbin.Fault } { store.get<Note>(sid)? }
+    fn note_set(data: Note) -> str fails { rpcbin.Fault } { store.set<Note>(data)? }
+    fn note_delete(sid: str) -> bool fails { rpcbin.Fault } { store.delete<Note>(sid)? }
+    fn note_list() -> std.Vec<str> fails { rpcbin.Fault } { store.sids<Note>()? }
+    fn note_list_full() -> std.Vec<Note> fails { rpcbin.Fault } { store.all<Note>()? }
+    fn note_exists(sid: str) -> bool fails { rpcbin.Fault } { store.exists<Note>(sid)? }
+    fn note_find(params: std.Option<NoteFindParams>) -> std.Vec<str> fails { rpcbin.Fault } { note_found("find", params)? }
+    fn note_page(req: std.Option<NotePageReq>) -> SidPage fails { rpcbin.Fault } {
+        let r = req ?? NotePageReq {}
+        let w = store.window(note_found("page", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_MOST)?
+        SidPage { sids: w.sids.clone(), total: .Some(w.total), next_offset: w.next }
+    }
+    fn note_page_full(req: std.Option<NotePageReq>) -> NotePageResult fails { rpcbin.Fault } {
+        let r = req ?? NotePageReq {}
+        let w = store.window(note_found("page_full", r.filter)?, r.offset, r.limit, r.order == std.Option.Some(PageOrder.SidDesc), store.PAGE_FULL_MOST)?
+        NotePageResult { items: store.rows_of<Note>(w.sids)?, total: .Some(w.total), next_offset: w.next }
+    }
+    fn note_search(req: NoteSearchReq) -> NoteSearchResult fails { rpcbin.Fault } { rpcbin.not_made("note_search")? }
+    fn export(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("export")? }
+    fn seed(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("seed")? }
+    fn apply(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("apply")? }
+    fn plan(dir: str) -> i64 fails { rpcbin.Fault } { rpcbin.not_made("plan")? }
+}

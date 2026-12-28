@@ -1,0 +1,119 @@
+/// The expected bytes and ids are those of `herolib_rpc` for the same schema and the same values.
+namespace cases
+
+priv fn hex(bytes: Vec<u8>) -> str {
+    let out = ""
+    for b in bytes {
+        let (h, l) = ((b >> 4).to_u64(), (b & 15).to_u64())
+        out.push("0123456789abcdef"[h..h + 1])
+        out.push("0123456789abcdef"[l..l + 1])
+    }
+    out
+}
+
+/// Packs `x` as the one param of a method, compares, reads it back and packs that again.
+priv fn same<T: rpcbin.Wire>(x: T, expected: str) -> bool fails { rpcbin.Malformed } {
+    let bytes = rpcbin.pack_param<T>(x)
+    let back: T = rpcbin.unpack_param<T>(bytes.clone())?
+    hex(bytes) == expected && hex(rpcbin.pack_param<T>(back)) == expected
+}
+
+test "every id is the one of the Rust library" {
+    let expected: Map<str, str> = Map.new()
+    let _ = expected.insert("cases/shapes/admin_only", "af5672141c1c02fd")
+    let _ = expected.insert("cases/shapes/apply", "20249763bdfed64a")
+    let _ = expected.insert("cases/shapes/box_only", "e82b4a275230426b")
+    let _ = expected.insert("cases/shapes/echo", "cd6063b66bbe25b4")
+    let _ = expected.insert("cases/shapes/export", "6e6c1969b0650a78")
+    let _ = expected.insert("cases/shapes/note_delete", "16bb4e2aeec7035d")
+    let _ = expected.insert("cases/shapes/note_exists", "27f4de86a56c4d44")
+    let _ = expected.insert("cases/shapes/note_find", "409158dae5ff67f1")
+    let _ = expected.insert("cases/shapes/note_get", "03a0ba7157063327")
+    let _ = expected.insert("cases/shapes/note_list", "fc611775b342e3cb")
+    let _ = expected.insert("cases/shapes/note_list_full", "f75cd606e037d2c2")
+    let _ = expected.insert("cases/shapes/note_page", "7a6f0060ecbd8183")
+    let _ = expected.insert("cases/shapes/note_page_full", "7e1b7ed60557cd50")
+    let _ = expected.insert("cases/shapes/note_search", "3cb6d40ab508c46a")
+    let _ = expected.insert("cases/shapes/note_set", "0fd739c0795fc3b8")
+    let _ = expected.insert("cases/shapes/numbers", "3438b5ae801f1d29")
+    let _ = expected.insert("cases/shapes/open_door", "8cd0cef16bd3e56d")
+    let _ = expected.insert("cases/shapes/pair", "a5d6ff9d8b219aa3")
+    let _ = expected.insert("cases/shapes/plan", "c487506ad90decdb")
+    let _ = expected.insert("cases/shapes/seed", "8235f9ad24691a4d")
+    let _ = expected.insert("cases/shapes/tree", "2c15929e6a1c2cca")
+    let _ = expected.insert("cases/shapes/watch", "66c7c9db737450b6")
+    let all = cases.rpc_methods("cases")
+    assert all.len() == expected.len()
+    for m in all { assert expected.get(m.full)? == hex(m.id) }
+}
+
+test "auth and streams are in the list of methods" {
+    let said: Vec<str> = []
+    for m in cases.rpc_methods("cases") { if m.auth.len() > 0 || m.stream { said.push("${m.full} ${m.auth} ${m.stream}") } }
+    said.sort()
+    assert said == ["cases/shapes/admin_only cases.admin false", "cases/shapes/box_only trusted false", "cases/shapes/open_door public false", "cases/shapes/watch  true"]
+}
+
+test "all numbers, at their ends" {
+    let ends = cases.shapes.Numbers {
+        a: -128, b: -32768, c: -2147483648, d: -9223372036854775807 - 1, e: 255, f: 65535, g: 4294967295, h: 18446744073709551615, x: -1.5, y: 3.141592653589793,
+    }
+    assert same(ends, "ff01ffff03ffffffff0fffffffffffffffffff01ff01ffff03ffffffff0fffffffffffffffffff010000c0bf182d4454fb210940")?
+    let small = cases.shapes.Numbers { a: 1, b: -1, c: 300, d: 0, e: 0, f: 1, g: 128, h: 16384, x: 0.1, y: -0.0 }
+    assert same(small, "0201d8040000018001808001cdcccc3d0000000000000080")?
+}
+
+test "every kind of field, full and empty" {
+    let money = cases.money.Money { amount: -5, currency: .UsdOld }
+    let counts: Map<str, i32> = Map.new()
+    let _ = counts.insert("b", -2)
+    let _ = counts.insert("a", 300)
+    let _ = counts.insert("é", 7)
+    let prices: Map<str, cases.shapes.shared_price> = Map.new()
+    let _ = prices.insert("x", cases.shapes.shared_price { net: money.clone(), vat: .Some(0.21) })
+    let full = cases.shapes.Everything {
+        r#type: "t", level: .HIGH, port: 443, ratio: 0.25, raw: rpcbin.Bin { bytes: [0, 255, 7] }, at: rpcbin.Time { secs: 1735689600 },
+        price: ("eur", 1250000), r#where: .Some(rpcbin.Address { country: "be", city: .Some("Gent") }), spot: .Some("(1.5,2.5,10)"), who: "00a1",
+        counts, prices, total: money.clone(), inner: cases.shapes.EverythingInner { a: "in", b: .Some(false) }, state: .Off,
+        matrix: [[1, 2], [], [3]], maybe: .Some(["m", "é"]), flag: .Some(true),
+        tree: cases.shapes.Tree {
+            name: "r", kids: [cases.shapes.Tree { name: "k" }], first: .Some(Box.new(cases.shapes.Tree { name: "f" })),
+        },
+    }
+    assert same(full, "1f8096a4f70c030161d80401620302c3a90e0102696e020302010200010302016d02c3a9bb0303657572d0a54c0101780109013d0a573e000000000000d03f0300ff070c28312e352c322e352c3130290109010100000166010000016b01720174010447656e740262650430306131")?
+    let empty = cases.shapes.Everything {
+        raw: rpcbin.Bin { bytes: [] }, at: rpcbin.Time { secs: 0 }, price: ("usd", 0), who: "", total: money, inner: cases.shapes.EverythingInner { a: "" },
+        state: .On, tree: cases.shapes.Tree { name: "" },
+    }
+    assert same(empty, "00000000000000903f037573640000000000000000e03f0000090100000005706c61696e00")?
+}
+
+test "the filters of a stored type" {
+    let f = cases.shapes.NoteFindParams {
+        level: .Some(rpcbin.WordFilter { op: .OneOf, value: .Some(.Many { texts: ["low", "HIGH"] }), }),
+        stars: .Some(rpcbin.NumFilter { op: .Range, value: .None, lo: .Some(1.0), hi: .Some(4.5) }),
+        open: .Some(rpcbin.FlagFilter { op: .Eq, value: .Some(true) }),
+        title: .Some(rpcbin.TextFilter { op: .Prefix, value: .Some(.One { text: "a" }) }),
+    }
+    let asked: Option<cases.shapes.NoteFindParams> = .Some(f)
+    assert same(asked, "012701010102036c6f7704484947480300030000000000001240000000000000f03f050102000161")?
+}
+
+test "bytes that are no value are refused" {
+    let wrong: Vec<Vec<u8>> = [[], [0], [1, 2, 3], [255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]]
+    for bytes in wrong {
+        let read: bool = try { let _: cases.shapes.Everything = rpcbin.unpack_param<cases.shapes.Everything>(bytes.clone())?; true } catch { _ => false }
+        assert !read
+    }
+}
+
+test "a stream is narrowed by the name of its param" {
+    let level: cases.shapes.Level = rpcbin.narrow_param<cases.shapes.Level>(rpcbin.Query { pairs: [("level", "in-progress")] }, "level")?
+    assert level == .InProgress
+    let wrong: bool = try { let _ = rpcbin.narrow_param<cases.shapes.Level>(rpcbin.Query { pairs: [("level", "nope")] }, "level")?; true } catch { _ => false }
+    assert !wrong
+}
+
+test "words in JSON are the words of the schema" {
+    assert std.json.encode(cases.money.Money { amount: 3, currency: .N2x }) == "{\"amount\":3,\"currency\":\"2x\"}"
+}

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+<rect width="960" height="540" fill="#FFFFFF"/>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker></defs><defs><marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker></defs>
+<text x="480" y="36" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">From Schema to Service</text>
+<text x="480" y="60" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">Three parts, and only one of them is yours</text>
+<rect x="40" y="96" width="240" height="150" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="160" y="124" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="700" fill="#2563EB">The schema</text>
+<text x="64" y="154" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  types</text>
+<text x="64" y="176" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  methods and errors</text>
+<text x="64" y="198" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  who may call</text>
+<text x="64" y="220" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  live streams</text>
+<path d="M 280 171 L 356 171" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
+<text x="318" y="160" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#2563EB">oschema</text>
+<text x="318" y="192" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#2563EB">gen</text>
+<rect x="360" y="96" width="250" height="150" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="485" y="124" text-anchor="middle" font-family="JetBrains Mono, Menlo, monospace" font-size="17" font-weight="700" fill="#1E293B">gen/</text>
+<text x="485" y="154" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">only declarations</text>
+<text x="485" y="176" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">written again each time</text>
+<text x="485" y="198" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">in the repo, so you can</text>
+<text x="485" y="220" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">read what changed</text>
+<path d="M 610 171 L 676 171" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
+<text x="643" y="160" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#2563EB">derive</text>
+<rect x="680" y="96" width="240" height="150" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="800" y="124" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="700" fill="#1E293B">Made by the compiler</text>
+<text x="704" y="154" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  packing and reading</text>
+<text x="704" y="176" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  method ids</text>
+<text x="704" y="198" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  the list of methods</text>
+<text x="704" y="220" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">•  the client</text>
+<rect x="40" y="300" width="430" height="120" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="255" y="328" text-anchor="middle" font-family="JetBrains Mono, Menlo, monospace" font-size="17" font-weight="700" fill="#0F766E">&lt;domain&gt;_live.blood</text>
+<text x="255" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="600" fill="#1E293B">What the methods do. This is yours.</text>
+<text x="255" y="380" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">Made once, when it is not there.</text>
+<text x="255" y="402" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">Never written again.</text>
+<rect x="490" y="300" width="430" height="120" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="705" y="328" text-anchor="middle" font-family="JetBrains Mono, Menlo, monospace" font-size="17" font-weight="700" fill="#1E293B">rpcbin</text>
+<text x="705" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="600" fill="#1E293B">One library for all services</text>
+<text x="705" y="380" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">socket, sessions, rights, live streams,</text>
+<text x="705" y="402" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#475569">limits, calls to others</text>
+<path d="M 420 246 L 300 296" fill="none" stroke="#0F766E" stroke-width="2" stroke-dasharray='6 5' marker-end="url(#t)" />
+<text x="268" y="277" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#0F766E">once</text>
+<path d="M 800 246 L 740 296" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
+<rect x="270" y="462" width="420" height="56" rx="8" fill="#2563EB" stroke="#2563EB" stroke-width="1.5"/>
+<text x="480" y="486" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF">The service</text>
+<text x="480" y="506" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#FFFFFF">one program, one socket: rpc_bin.sock</text>
+<path d="M 300 420 L 390 458" fill="none" stroke="#0F766E" stroke-width="2"  marker-end="url(#t)" />
+<path d="M 660 420 L 570 458" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
+</svg>

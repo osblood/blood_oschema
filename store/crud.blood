@@ -1,0 +1,328 @@
+/// The methods of a stored type, once for all types. `oschema` writes what the schema says about a
+/// type (`impl store.Row`); you write its own rules (`impl store.Rules`). What is refused, with which
+/// code and words, is what a Rust service of the same schema answers.
+namespace store
+
+/// `@unique`: no other row has this value, among those with the same values in `within`.
+pub struct Only { pub field: str, pub value: Cell, pub fold: bool = false, pub within: Vec<Cell> = [] }
+
+/// `@ref`: the sids this field points at.
+pub struct Point { pub field: str, pub domain: str, pub kind: str, pub title: str, pub sids: Vec<str> }
+
+/// `@ref(.., restrict)`: a field of another type that forbids to delete what it points at.
+pub struct Holder { pub domain: str, pub kind: str, pub title: str, pub field: str, pub list: bool }
+
+/// What the schema says of a stored type. Written by `oschema`.
+pub trait Row {
+    fn domain() -> str
+    /// `currency_rate`
+    fn kind() -> str
+    /// `CurrencyRate`
+    fn title() -> str
+    fn sid(x: Self) -> str
+    fn made_at(x: Self) -> str
+    fn stamp(mut x: Self, sid: str, made_at: str, now: str)
+    /// `@nonblank`, `@min_length`, `@min_items`.
+    fn check(x: Self) fails { rpcbin.Fault } { () }
+    /// The `@index` fields of the whole domain: one domain has one index.
+    fn index_fields() -> Vec<(str, str)> { [] }
+    fn cells(x: Self) -> Vec<Cell> { [] }
+    fn only(x: Self) -> Vec<Only> { [] }
+    fn points(x: Self) -> Vec<Point> { [] }
+    fn holders() -> Vec<Holder> { [] }
+}
+
+/// The rules of a stored type that no schema can say. All have a default: write only what you need.
+/// Nothing else can write between a rule and the row it let through.
+pub trait Rules {
+    /// Looks at every row before it is written: refuses it, or puts it right.
+    fn before(mut x: Self) fails { rpcbin.Fault } { () }
+    /// Looks at a row that a caller sent with `<type>_set`, and at the row that it changes. This is
+    /// where a field that only your own methods may write gets its old value back.
+    fn sent(was: Self, mut x: Self) { () }
+    /// When a caller may not make the same row twice: how to find the others in the index. A second
+    /// row is then not made, and its caller gets the sid of the first.
+    fn same(x: Self) -> Vec<Cell> { [] }
+    /// Whether a row that was found that way is really the same one.
+    fn is_same(x: Self, other: Self) -> bool { true }
+}
+
+/// The sid of another row in a text field.
+pub fn word_cell(field: str, x: str) -> Cell { Cell { field: field.clone(), one: sql.text(x) } }
+
+pub fn list_cell(field: str, xs: Vec<str>) -> Cell { Cell { field: field.clone(), many: xs.clone() } }
+
+/// A whole number above `i64` is text of 20 digits in the index, which SQLite puts behind all numbers.
+pub fn count_cell(field: str, x: u64) -> Cell {
+    if x <= 9223372036854775807 { return Cell { field: field.clone(), one: sql.int(x.to_i64()) } }
+    let digits = "$x"
+    while digits.len() < 20 { digits = "0$digits" }
+    Cell { field: field.clone(), one: sql.text(digits) }
+}
+
+pub fn whole_cell(field: str, x: i64) -> Cell { Cell { field: field.clone(), one: sql.int(x) } }
+pub fn real_cell(field: str, x: f64) -> Cell { Cell { field: field.clone(), one: if x != x { .Null } else { sql.real(x) } } }
+pub fn flag_cell(field: str, x: bool) -> Cell { Cell { field: field.clone(), one: sql.int(if x { 1 } else { 0 }) } }
+
+/// The word of an enum as the schema spells it.
+pub fn word<T: std.Json>(x: T) -> str { let text = std.json.encode(x); text[1..text.len() - 1].clone() }
+
+pub fn not_found(kind: str, sid: str) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32002, text: "$kind $sid" } }
+
+priv fn read<T: Row + Obin>(bytes: Vec<u8>) -> T fails { rpcbin.Fault } {
+    try { row_of<T>(bytes)? } catch { rpcbin.Malformed { .. } => fail rpcbin.Fault { status: 1, code: -32603, text: "storage error: the stored row could not be decoded" } }
+}
+
+// Every method: the errors of the database become the one fault a caller gets.
+
+pub fn find<T: Row + Obin>(sid: str) -> Option<T> needs { sql.Db, Place } fails { rpcbin.Fault } {
+    let bytes = row_in(Row.kind<T>(), sid) catch { e => fail broken(e) }
+    if bytes is .Some(b) { let x: T = read<T>(b)?; .Some(x) } else { .None }
+}
+
+pub fn get<T: Row + Obin>(sid: str) -> T needs { sql.Db, Place } fails { rpcbin.Fault } {
+    need_sid(sid)?
+    if find<T>(sid)? is .Some(x) { x } else { fail not_found(Row.kind<T>(), sid) }
+}
+
+pub fn exists<T: Row>(sid: str) -> bool needs { sql.Db, Place } fails { rpcbin.Fault } {
+    need_sid(sid)?
+    is_there(Row.kind<T>(), sid) catch { e => fail broken(e) }
+}
+
+pub fn sids<T: Row>() -> Vec<str> needs { sql.Db, Place } fails { rpcbin.Fault } { sids_in(Row.kind<T>()) catch { e => fail broken(e) } }
+
+/// Every row of a type. One that cannot be read is left out, as in Rust.
+pub fn all<T: Row + Obin>() -> Vec<T> needs { sql.Db, Place } fails { rpcbin.Fault } {
+    let rows = rows_in(Row.kind<T>()) catch { e => fail broken(e) }
+    let out: Vec<T> = []
+    for (_, b) in rows { try { let x: T = row_of<T>(b)?; out.push(x) } catch { rpcbin.Malformed { .. } => () } }
+    out
+}
+
+/// The rows with these values in their `@index` fields, oldest first.
+pub fn having<T: Row + Obin>(where: Vec<Cell>) -> Vec<T> needs { sql.Db, Place } fails { rpcbin.Fault } {
+    let some = holders(Row.domain<T>(), Row.kind<T>(), where) catch { e => fail broken(e) }
+    rows_of<T>(in_order(some))?
+}
+
+/// Whether nobody can see anything in `s`: blanks, and signs without a shape.
+pub fn is_blank(s: str) -> bool {
+    for c in s.chars() { if !(std.text.is_whitespace(c) || is_unseen(c)) { return false } }
+    true
+}
+
+priv fn is_unseen(c: u32) -> bool {
+    c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0xad || c == 0x34f || c == 0x61c || c == 0x115f || c == 0x1160 || c == 0x17b4 || c == 0x17b5
+        || (c >= 0x180b && c <= 0x180f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f)
+        || c == 0x2800 || c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff || c == 0xffa0 || (c >= 0xe0000 && c <= 0xe0fff)
+}
+
+// What the written `check` calls.
+
+pub fn nonblank(field: str, x: str) fails { rpcbin.Fault } {
+    if is_blank(x) { fail refused_as("$field: must not be blank", "{\"field\":\"$field\",\"reason\":\"blank\"}") }
+}
+
+pub fn at_least(field: str, has: u64, least: u64) fails { rpcbin.Fault } {
+    if has < least { fail refused_as("$field: must have at least $least", "{\"field\":\"$field\",\"reason\":\"too_short\"}") }
+}
+
+/// White space as Unicode has it, at an end.
+priv fn padded(c: Cell) -> bool {
+    let .Text(s) = c.one else { return false }
+    let all = [x for x in s.chars()]
+    all.len() > 0 && (std.text.is_whitespace(all[0]) || std.text.is_whitespace(all[all.len() - 1]))
+}
+
+priv fn check_only<T: Row>(x: T, mine: str) needs { sql.Db, Place } fails { rpcbin.Fault, sql.Error } {
+    for o in Row.only(x) {
+        let empty = match o.value.one { .Null => true, .Text(s) => s.len() == 0, _ => false }
+        if empty { continue }
+        if padded(o.value) { fail refused("${o.field}: a unique value cannot start or end with whitespace") }
+        for w in o.within { if padded(w) { fail refused("${w.field}: cannot start or end with whitespace; ${o.field} is unique within it") } }
+        let where = o.within.clone()
+        if !o.fold { where.push(o.value.clone()) }
+        let found: Option<str> = .None
+        if o.fold && o.value.one is .Text(want) {
+            for (sid, has) in texts_of(Row.domain<T>(), Row.kind<T>(), o.field, where)? {
+                if sid != mine && found is .None && std.text.lower(has) == std.text.lower(want) { found = .Some(sid.clone()) }
+            }
+        } else {
+            for sid in holders(Row.domain<T>(), Row.kind<T>(), where)? { if sid != mine && found is .None { found = .Some(sid.clone()) } }
+        }
+        if found is .Some(sid) {
+            let names = [w.field.clone() for w in o.within]
+            let n = names.len()
+            let scope = if n == 0 { "" } else if n == 1 { " for this ${names[0]}" } else { " for this ${std.text.join([names[i].clone() for i in 0..n - 1], ", ")} and ${names[n - 1]}" }
+            fail refused("${o.field}: already used$scope by $sid${if o.fold { " (ignoring case)" } else { "" }}")
+        }
+    }
+}
+
+/// Only what this write points at anew: a row whose target is gone can still be changed.
+priv fn check_points<T: Row>(x: T, was: Option<T>) needs { sql.Db, Place } fails { rpcbin.Fault, sql.Error } {
+    let before: Vec<Point> = if was is .Some(w) { Row.points(w) } else { [] }
+    for p in Row.points(x) {
+        let had: Vec<str> = []
+        for b in before { if b.field == p.field { had = b.sids.clone() } }
+        for sid in p.sids {
+            if sid.len() == 0 || had.contains(sid) { continue }
+            need_sid(sid)?
+            if !is_there(p.kind, sid)? { fail refused("${p.field}: no ${p.title} `$sid`") }
+        }
+    }
+}
+
+/// The oldest other row that is the same one.
+priv fn first_same<T: Row + Rules + Obin>(x: T, mine: str) -> Option<str> needs { sql.Db, Place } fails { rpcbin.Fault, sql.Error } {
+    let where = Rules.same(x)
+    if where.len() == 0 { return .None }
+    for other in rows_of<T>(in_order(holders(Row.domain<T>(), Row.kind<T>(), where)?))? {
+        if Row.sid(other) != mine && Rules.is_same(x, other) { return .Some(Row.sid(other)) }
+    }
+    .None
+}
+
+/// What is done under the lock of one transaction.
+priv fn write<T: Row + Rules + Obin + std.Clone + std.Storable>(x: T, by_caller: bool) -> str needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault, sql.Error } {
+    let kind = Row.kind<T>()
+    let row = x.clone()
+    let given = Row.sid(row)
+    let was: Option<T> = if given.len() > 0 && rpcbin.number_of(given) is .Some(_) { find<T>(given)? } else { .None }
+    // A sid is the server's to give: an unknown one is no way to make a row.
+    if given.len() > 0 && was is .None { fail refused("sid: no $kind `$given`; a sid is server-assigned, so omit it to create") }
+    Row.check(row)?
+    Rules.before(mut row)?
+    if by_caller && was is .Some(w) { Rules.sent(w, mut row) }
+    check_points<T>(row, was)?
+    check_only<T>(row, given)?
+    if by_caller && first_same<T>(row, given)? is .Some(sid) {
+        if given.len() > 0 { drop_row(Row.domain<T>(), kind, given)? }
+        return sid
+    }
+    let sid = if given.len() > 0 { given } else { new_sid(kind)? }
+    let now = "${std.sys.Clock.wall().ns / 1000000000}"
+    let made_at = if was is .Some(w) && Row.made_at(w).len() > 0 { Row.made_at(w) } else { now.clone() }
+    Row.stamp(mut row, sid, made_at, now)
+    put_row(Row.domain<T>(), Row.index_fields<T>(), kind, sid, row_bytes(row), Row.cells(row))?
+    sid
+}
+
+priv fn save<T: Row + Rules + Obin + std.Clone + std.Storable>(x: T, by_caller: bool) -> str needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { write<T>(x, by_caller)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail broken(e),
+    }
+}
+
+/// `<type>_set`: makes a row, or changes the one with the sid of `x`. Gives its sid.
+pub fn sent<T: Row + Rules + Obin + std.Clone + std.Storable>(x: T) -> str needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault } { save<T>(x, true)? }
+
+/// The same for a row that your own code writes.
+pub fn set<T: Row + Rules + Obin + std.Clone + std.Storable>(x: T) -> str needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault } { save<T>(x, false)? }
+
+/// Makes or changes a row, and gives it as it is stored.
+pub fn put<T: Row + Rules + Obin + std.Clone + std.Storable>(x: T) -> T needs { sql.Db, Place, std.sys.Clock } fails { rpcbin.Fault } { let sid = set<T>(x)?; get<T>(sid)? }
+
+priv fn write_out<T: Row>(sid: str) -> bool needs { sql.Db, Place } fails { rpcbin.Fault, sql.Error } {
+    if !is_there(Row.kind<T>(), sid)? { return false }
+    for h in Row.holders<T>() {
+        let at = if h.list { list_cell(h.field, [sid.clone()]) } else { word_cell(h.field, sid) }
+        if holders(h.domain, h.kind, [at])?.len() > 0 { fail refused("$sid is still referenced by ${h.title}.${h.field}") }
+    }
+    drop_row(Row.domain<T>(), Row.kind<T>(), sid)?
+    true
+}
+
+/// Whether there was such a row.
+pub fn delete<T: Row>(sid: str) -> bool needs { sql.Db, Place } fails { rpcbin.Fault } {
+    need_sid(sid)?
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { write_out<T>(sid)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail broken(e),
+    }
+}
+
+/// Opens the index of a domain. Call it once at the start for one type of each domain with `@index`
+/// fields; true: the index is new, so call `index_all` for every type of the domain.
+pub fn open<T: Row>() -> bool needs { sql.Db, Place } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { open_index(Row.domain<T>(), Row.index_fields<T>())? } }? } catch { e => fail broken(e) }
+}
+
+priv fn index_rows<T: Row + Obin>() needs { sql.Db, Place } fails { sql.Error } {
+    for (sid, b) in rows_in(Row.kind<T>())? {
+        try {
+            let x: T = row_of<T>(b)?
+            index_row(Row.domain<T>(), Row.index_fields<T>(), Row.kind<T>(), sid, Row.cells(x))?
+        } catch { rpcbin.Malformed { .. } => (), _ => ? }
+    }
+}
+
+pub fn index_all<T: Row + Obin>() needs { sql.Db, Place } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { index_rows<T>()? } }? } catch { e => fail broken(e) }
+}
+
+// Pages.
+
+pub const PAGE_MOST: u64 = 1000
+pub const PAGE_FULL_MOST: u64 = 200
+pub const FIND_MOST: u64 = 10000
+
+/// The part of a list that a page shows. `next`: where the next page starts, when there is one.
+pub struct Window { pub sids: Vec<str>, pub total: u64, pub next: Option<u64> }
+
+/// By number: `10000` was made after `zzzz`.
+priv fn in_order(found: Vec<str>) -> Vec<str> {
+    let all = [(rpcbin.number_of(s) ?? 0, s.clone()) for s in found]
+    all.sort_by() { a, b => a.0.cmp(b.0) }
+    [s.clone() for (_, s) in all]
+}
+
+pub fn window(found: Vec<str>, offset: Option<u64>, limit: Option<u64>, last_first: bool, most: u64) -> Window fails { rpcbin.Fault } {
+    let from = offset ?? 0
+    let n = limit ?? most
+    if n > most {
+        fail refused_as("limit: $n is over this verb's ceiling of $most; ask for less — the reply is not clipped to fit, because a caller cannot tell a clipped window from a short one", "{\"reason\":\"limit_too_large\",\"max\":$most}")
+    }
+    let all = in_order(found)
+    let total = all.len()
+    let out: Vec<str> = []
+    let at = from
+    while at < total && at - from < n {
+        out.push(all[if last_first { total - 1 - at } else { at }].clone())
+        at += 1
+    }
+    Window { sids: out, total, next: if n > 0 && at < total { .Some(at) } else { .None } }
+}
+
+/// The sids of the rows that `keep` keeps. `where`: what the index can look up of it; `every`: there
+/// is no filter at all.
+pub fn matching<T: Row + Obin>(verb: str, every: bool, where: Vec<Cell>, keep: |T| -> bool) -> Vec<str> needs { sql.Db, Place } fails { rpcbin.Fault } {
+    let out: Vec<str> = []
+    if every { out = sids<T>()? } else if where.len() > 0 {
+        let some = holders(Row.domain<T>(), Row.kind<T>(), where) catch { e => fail broken(e) }
+        for x in rows_of<T>(some)? { if keep(x) { out.push(Row.sid(x)) } }
+    } else {
+        for x in all<T>()? { if keep(x) { out.push(Row.sid(x)) } }
+    }
+    if out.len() > FIND_MOST { fail too_many(verb) }
+    in_order(out)
+}
+
+/// The rows of these sids. One that is gone or cannot be read is left out.
+pub fn rows_of<T: Row + Obin>(sids: Vec<str>) -> Vec<T> needs { sql.Db, Place } fails { rpcbin.Fault } {
+    let out: Vec<T> = []
+    for sid in sids {
+        let bytes = row_in(Row.kind<T>(), sid) catch { e => fail broken(e) }
+        if bytes is .Some(b) { try { let x: T = row_of<T>(b)?; out.push(x) } catch { rpcbin.Malformed { .. } => () } }
+    }
+    out
+}
+
+/// A filter on a field that is not in the index.
+pub fn not_indexed(verb: str, title: str, field: str) -> rpcbin.Fault {
+    refused_as("$verb: `$title.$field` is not @index — $title is stored by OSIS (hero_db + hero_indexer), which answers a filter only from hero_indexer, and hero_indexer holds the @index fields alone. Add @index to `$field` in the schema, or drop this filter", "{\"reason\":\"not_indexed\",\"field\":\"$field\"}")
+}
+
+pub fn too_many(verb: str) -> rpcbin.Fault { refused_as("$verb: more than $FIND_MOST rows match; narrow the filter — the search is bounded and there is no paging", "{\"reason\":\"too_many_matches\",\"max\":$FIND_MOST}") }
