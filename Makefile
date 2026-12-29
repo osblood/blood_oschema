@@ -19,7 +19,7 @@ M      ?=
 # `--dev` builds fast. `make release` takes it away.
 MODE   ?= --dev
 
-.PHONY: help generator gen gen-check build release lint check test test-compat test-all books push
+.PHONY: help install generator gen gen-check build release lint check test test-compat test-all books push
 
 help: ## Show this list
 	@echo "blood_oschema: makes Hero services in Blood from their oschema"
@@ -47,6 +47,10 @@ build: gen ## The generator, and gen/ of the cases
 
 release: ## The generator, optimized
 	@$(MAKE) --no-print-directory build MODE=
+
+install: ## The generator, optimized, in ~/hero/bin as hoschema
+	@$(MAKE) --no-print-directory generator MODE=
+	@to=$${PATH_BIN:-$(HOME)/hero/bin}; mkdir -p $$to && cp $(BIN)/oschema $$to/hoschema.new && mv -f $$to/hoschema.new $$to/hoschema
 
 ##@ Check and test
 gen-check: generator ## Fails when gen/ or lib/ is not what it was made from
