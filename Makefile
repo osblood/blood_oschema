@@ -12,6 +12,11 @@ include lib.mk
 export PATH := $(HOME)/.local/blood:$(PATH)
 # With $(BLOOD), its full path: the make of macOS (3.81) looks for a plain name in the PATH it began with.
 BLOOD   ?= $(HOME)/.local/blood/blood
+ifeq ($(shell command -v clang >/dev/null 2>&1 || echo no),no)
+  ifneq ($(wildcard $(HOME)/.local/blood-ui/bin/ui-clang),)
+    export BLOOD_CC ?= $(HOME)/.local/blood-ui/bin/ui-clang
+  endif
+endif
 BIN     := target/bin
 CASES   := cases/oschemas cases cases cases
 FILTER ?=
