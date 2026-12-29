@@ -62,7 +62,7 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 
 | | |
 |---|---|
-| **A type of another service** | hero_build_orchestration takes types from two other repos. Rust finds them through settings of the build. Here it is refused |
+| **A type of another service** | hero_build_master takes types from two other repos. Rust finds them through settings of the build. Here it is refused |
 | **Types for events** | the protocol has them. The schema language only takes names, in Rust too |
 | **`intent.otoml`** | not read. The router uses it, not the service |
 
