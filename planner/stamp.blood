@@ -1,0 +1,4 @@
+/// Written by make: empty when something was not committed.
+namespace planner
+
+pub const COMMIT: str = "8950471b51d3d28f79479b98f04688d9cdbd3022"
