@@ -34,7 +34,7 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 
 `# Note [rootobject]` gives all the methods it gives in Rust: `_get`, `_set`, `_delete`, `_list`, `_list_full`, `_exists`, `_find`, `_page`, `_page_full`, `_search`, and `export`, `seed`, `apply` and `plan` for the domain. Their ids and shapes are the same.
 
-**They work without a line of yours.** The library `store` keeps them in SQLite, in the form of the Rust library. The bulk methods `export`, `seed`, `apply` and `plan` are declared, and not made yet.
+**They work without a line of yours.** The library `store` keeps them in SQLite, in the form of the Rust library. `export` writes the rows of the domain to a folder, one OTOML file for each, with the same text as Rust writes. `seed` adds what is in a folder, `apply` makes the rows what the folder says, and `plan` only counts what `apply` would change. They read and write files, so `main` needs `std.sys.Fs` and `std.sys.Stdio` around the rows. An export is only for a caller of this Hero itself. Translations in a file are not stored.
 
 ## Stricter than Rust
 
