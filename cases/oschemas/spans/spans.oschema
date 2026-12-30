@@ -1,0 +1,7 @@
+# cases.spans: a stored type with a pair in it, for which there is no JSON form
+
+# Span [rootobject]
+Span = {
+  label: str
+  reach: (i64, str)
+}

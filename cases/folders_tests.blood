@@ -41,3 +41,45 @@ test "rows go to a folder and come back" {
         }
     }
 }
+
+test "amounts go to a folder and come back" {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, cases.Forms.All } {
+        provide { store.Place.Is("cases", 0), rpcbin.Caller.Is(rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: true, ends_at: rpcbin.Time { secs: 0 } }) } {
+            store.make_tables()?
+            cases.prices.open_rows()?
+            let taxes: Map<str, (str, u64)> = Map.new()
+            let _ = taxes.insert("be", ("eur", 21))
+            let p = store.set<cases.prices.Price>(cases.prices.Price { label: "tea", amount: ("EUR", 3), was: .Some(("usd", 5)), steps: [("eur", 1), ("eur", 2)], taxes })?
+            let empty = store.set<cases.prices.Price>(cases.prices.Price { label: "air", amount: ("eur", 0) })?
+            provide { cases.prices.PricesRows.Stored } {
+                assert cases.prices.PricesRows.export("/out")? == 2
+                let text = sheet("/out/Price/$p.otoml")
+                assert text.contains("amount = [\"eur\", 3]") && text.contains("was = [\"usd\", 5]") && text.contains("steps = [[\"eur\", 1], [\"eur\", 2]]")
+                assert cases.prices.PricesRows.plan("/out")? == 0
+                assert store.delete<cases.prices.Price>(p)? && store.delete<cases.prices.Price>(empty)?
+                assert cases.prices.PricesRows.apply("/out")? == 2
+                let back = store.get<cases.prices.Price>(p)?
+                assert back.amount == ("eur", 3) && back.was == .Some(("usd", 5)) && back.steps.len() == 2 && back.taxes.get("be")?.1 == 21
+                let bytes = store.row_bytes(back)
+                assert store.Forms.from_text("prices", "price", store.Forms.text("prices", "price", bytes) ?? "") is .Some(f) && f.value == bytes
+            }
+        }
+    }
+}
+
+test "a domain with a type that has no JSON form says that folders are not made yet" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is("cases", 0), cases.Forms.All } {
+        store.make_tables()?
+        cases.spans.open_rows()?
+        let p = store.set<cases.spans.Span>(cases.spans.Span { label: "tea", reach: (3, "up") })?
+        let bytes = store.row_bytes(store.get<cases.spans.Span>(p)?)
+        assert store.get<cases.spans.Span>(p)?.reach.0 == 3
+        // Its rows are kept as bytes where others are text.
+        assert store.Forms.text("spans", "span", bytes) is .None
+        assert store.Forms.from_bytes("spans", "span", bytes) is .Some(f) && f.value == bytes
+        provide { cases.spans.SpansRows.Stored } {
+            assert (try cases.spans.SpansRows.export("/out")) is .Err(_)
+            assert (try cases.spans.SpansRows.seed("/out")) is .Err(_)
+        }
+    }
+}

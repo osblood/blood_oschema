@@ -265,9 +265,17 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
         }
     }
     let folders = false
+    // The files of a folder are made through `std.Json`. When one type has no form in that, the domain does none of it: a
+    // folder without some of the rows would be taken for all of them.
+    let whole = true
+    for r in all { if !w.json_of(r) { whole = false } }
     let ts = [word(r.name) for r in all]
     ts.sort_by() { a, b => std.text.cmp(a, b) }
     for m in methods_of(d, true) {
+        if !whole {
+            if m.name == "export" || m.name == "seed" || m.name == "apply" || m.name == "plan" { layer.push("    ${w.signature(m)?} { rpcbin.not_made(\"${m.name}\")? }\n") }
+            continue
+        }
         let body = if m.name == "export" { "        store.export_folder(dir, ${quoted(d.name)})?\n        let n = 0\n${std.text.join(["        n += store.export_rows<$t>(dir)?\n" for t in ts], "")}        n\n" }
             else if m.name == "seed" { "        store.need_folder(dir)?\n        let n = 0\n${std.text.join(["        n += store.seed_rows<$t>(dir)?\n" for t in ts], "")}        n\n" }
             else if m.name == "apply" { "        converge(dir, false)?\n" } else if m.name == "plan" { "        converge(dir, true)?\n" } else { "" }
@@ -298,7 +306,8 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
         ("row_of_text(kind: str, text: str)", "form_of_text", "text", "store.Form"),
         ("row_of_bytes(kind: str, value: std.Vec<u8>)", "form_of_bytes", "value", "store.Form"),
     ] {
-        let arms = std.text.join(["        ${quoted(snake(r.name))} => store.$call<${word(r.name)}>($arg),\n" for r in all], "")
+        // A type without a form in JSON has no text either: its row stays bytes.
+        let arms = std.text.join(["        ${quoted(snake(r.name))} => store.$call<${word(r.name)}>($arg),\n" for r in all if call == "form_of_bytes" || w.json_of(r)], "")
         out.push("pub fn $head -> std.Option<$gives> {\n    match kind {\n$arms        _ => .None,\n    }\n}\n\n")
     }
     out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock${if folders { ", std.sys.Fs, std.sys.Stdio, rpcbin.Caller" } else { "" }} } {\n$layer}\n")

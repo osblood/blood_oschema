@@ -1,0 +1,10 @@
+# cases.prices: a stored type with amounts, which go through a JSON form of their own
+
+# Price [rootobject]
+Price = {
+  label:  str
+  amount: ocur
+  was?:   ocur
+  steps:  [ocur]
+  taxes:  {str: ocur}
+}

@@ -1,7 +1,7 @@
 namespace oschema
 
 /// What this version writes for the schemas in `cases`, as one number.
-priv const WRITTEN: str = "6 0156e9cc925c41cd"
+priv const WRITTEN: str = "7 9e6325b2bb897b89"
 
 test "the version is raised when the generator writes something else" {
     provide { std.sys.Host } {

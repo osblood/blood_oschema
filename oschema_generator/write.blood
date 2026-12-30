@@ -228,7 +228,7 @@ priv fn there_and_back(of: str) -> Option<(str, str)> {
         "(str, u64)" => .Some(("rpcbin.amount(#)", "#.pair()")),
         "std.Option<(str, u64)>" => .Some(("if # is .Some(v) { std.Option.Some(rpcbin.amount(v)) } else { std.Option<rpcbin.Amount>.None }", "if # is .Some(v) { std.Option.Some(v.pair()) } else { std.Option<(str, u64)>.None }")),
         "std.Vec<(str, u64)>" => .Some(("[rpcbin.amount(v) for v in #]", "[v.pair() for v in #]")),
-        "std.Map<str, (str, u64)>" => .Some(("std.Map.from([(k.clone(), rpcbin.amount(v)) for (k, v) in #.entries()])", "std.Map.from([(k.clone(), v.pair()) for (k, v) in #.entries()])")),
+        "std.Map<str, (str, u64)>" => .Some(("rpcbin.amount_map(#)", "rpcbin.pair_map(#)")),
         _ => .None,
     }
 }
@@ -290,6 +290,13 @@ priv fn Writer.has_json(w: Writer, ty: u64, mut seen: Vec<str>) -> bool {
         Ty.Dict { of } => w.has_json(of, mut seen),
         _ => true,
     }
+}
+
+/// Whether a type of the domain itself has a form in `std.Json`.
+pub fn Writer.json_of(w: Writer, def: Def) -> bool {
+    let seen: Vec<str> = [def.name.clone()]
+    let boxed: Vec<str> = []
+    w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
 }
 
 pub fn api_name(d: Domain) -> str { "${pascal(d.name)}Api" }
@@ -390,9 +397,7 @@ pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
         if def.origin.len() > 0 { continue }
         let doc = doc_lines(def.doc, def.name)
         let node = s.nodes[def.ty].clone()
-        let seen: Vec<str> = [def.name.clone()]
-        let boxed: Vec<str> = []
-        let json = w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
+        let json = w.json_of(def)
         if s.words(def.ty) is .Some(words) { w.words(def.ty, def.name, words, doc) } else if node is Ty.Object { fields } { w.object(def.ty, def.name, fields, doc, false, json)? }
         w.rest()?
     }
