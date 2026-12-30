@@ -4,7 +4,7 @@ namespace cases.shapes
 priv fn sheet(file: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(file) ?? "" }
 
 test "rows go to a folder and come back" {
-    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory } {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory } {
         provide { store.Place.Is("cases", 0), rpcbin.Caller.Is(rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: true, ends_at: rpcbin.Time { secs: 0 } }) } {
             store.make_tables()?
             open_rows()?
@@ -43,7 +43,7 @@ test "rows go to a folder and come back" {
 }
 
 test "amounts go to a folder and come back" {
-    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, cases.Forms.All } {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, cases.Forms.All } {
         provide { store.Place.Is("cases", 0), rpcbin.Caller.Is(rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: true, ends_at: rpcbin.Time { secs: 0 } }) } {
             store.make_tables()?
             cases.prices.open_rows()?
@@ -68,7 +68,7 @@ test "amounts go to a folder and come back" {
 }
 
 test "a domain with a type that has no JSON form says that folders are not made yet" {
-    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is("cases", 0), cases.Forms.All } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is("cases", 0), cases.Forms.All } {
         store.make_tables()?
         cases.spans.open_rows()?
         let p = store.set<cases.spans.Span>(cases.spans.Span { label: "tea", reach: (3, "up") })?

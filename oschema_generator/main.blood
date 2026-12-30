@@ -157,7 +157,7 @@ pub fn main() -> u8 {
             if intent { return provide { std.sys.FsSys } { intent_command([args[i].clone() for i in 1..args.len()])? } }
             let from: u64 = if what == "docs" { 3 } else if what == "meta" { 6 } else { 5 }
             let only = [args[i].clone() for i in from..args.len()]
-            let s = load(if what == "meta" { "${args[1]}/oschemas" } else { args[1] }, args[2], only)?
+            let s = load(if what == "meta" { "${args[1]}/oschemas" } else { args[1].clone() }, args[2], only)?
             if what == "docs" { say(all_docs(s, args[1])?); return 0 }
             if what == "meta" { carry(s, args[1], args[3], args[4], args[5])?; return 0 }
             if what == "ids" { print_ids(s); return 0 }
