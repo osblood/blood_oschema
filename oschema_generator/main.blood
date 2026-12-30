@@ -120,9 +120,28 @@ oschema ids   <oschemas> <service>                  the id and the shapes of eac
 oschema gen   <oschemas> <service> <folder> <pkg> [domain..]   writes <folder>/gen, and says what changed
 oschema check <oschemas> <service> <folder> <pkg> [domain..]   fails when gen is not what the schema says
 oschema docs  <oschemas> <service> [domain..]       the OpenRPC document of each domain, as one JSON object
+oschema intent status <oschemas> <service> [domain..]   which intent files are missing, or of an older schema
+oschema intent check  <oschemas> <service>          what is wrong in the intent files: fails on an error, not on a warning
 oschema meta  <services/name> <service> <folder> <pkg> <commit> [domain..]
               writes <folder>/gen/carried.*, with which all of services/name/ is in the program.
               <commit> is \"\" when something is not committed"
+
+/// `oschema intent ..`, with the words after `intent`. All domains are read, also for one: the hashes need them.
+priv fn intent_command(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.FsSys, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Wrong } {
+    let root = args[1].clone()
+    while root.len() > 1 && root.ends_with("/") { root = root[0..root.len() - 1].clone() }
+    let full = if root.starts_with("/") { root.clone() } else { std.path.join(std.sys.cwd()?, root) }
+    let s = load(root, args[2], [])?
+    if args[0] == "check" {
+        let (text, bad) = intent_check(s, root, full)?
+        say(text.trim_end())
+        return if bad { 1 } else { 0 }
+    }
+    let only = [args[i].clone() for i in 3..args.len()]
+    for d in only { if s.domain(d) is .None { fail Wrong { file: root, line: 0, column: 0, what: "there is no domain `$d`" } } }
+    say(intent_status(s, root, full, only)?.trim_end())
+    0
+}
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
@@ -132,8 +151,10 @@ pub fn main() -> u8 {
         let fits = (what == "ids" && args.len() == 3) || ((what == "gen" || what == "check") && args.len() >= 5)
         if what == "docs" && args.len() >= 3 { fits = true }
         if what == "meta" && args.len() >= 6 { fits = true }
-        if !fits { std.sys.Stdio.eprintln(HELP); return 2 }
+        let intent = what == "intent" && ((args.len() == 4 && args[1] == "check") || (args.len() >= 4 && args[1] == "status"))
+        if !fits && !intent { std.sys.Stdio.eprintln(HELP); return 2 }
         try {
+            if intent { return provide { std.sys.FsSys } { intent_command([args[i].clone() for i in 1..args.len()])? } }
             let from: u64 = if what == "docs" { 3 } else if what == "meta" { 6 } else { 5 }
             let only = [args[i].clone() for i in from..args.len()]
             let s = load(if what == "meta" { "${args[1]}/oschemas" } else { args[1] }, args[2], only)?

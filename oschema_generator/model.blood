@@ -54,6 +54,8 @@ pub struct Def {
     pub doc: Vec<str> = [],
     /// The domain that declares it, when it is another one.
     pub origin: str = "",
+    /// The domains that its text names: `shared` for `shared:Money`.
+    pub names: Vec<str> = [],
     pub root: bool = false,
     pub translatable: bool = false,
     /// Declared as `Level: str = ..`.

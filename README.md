@@ -24,6 +24,17 @@ It needs Blood 0.0.26 and `blood_lib` beside this repo. `make setup` installs wh
 `oschema docs` writes the OpenRPC documents, and `oschema meta` packs all of `services/<name>/` into a program:
 schemas, happs and intents, in the same form as in Rust. The rest is in `rpcbin/meta.blood` of `blood_lib`.
 
+`oschema intent` looks at the `intent.otoml` files beside the schemas, and writes nothing. `make install` names the
+program `hoschema`:
+
+```bash
+hoschema intent status services/my_service/oschemas my_service [domain..]   # fresh, changed, missing or incomplete
+hoschema intent check  services/my_service/oschemas my_service              # all that is wrong; ends with 1 on an error
+```
+
+The states, the hashes and the rules are those of `lab tools intent`, which also writes the files (`generate`). Not
+checked here: whether a `see` that names another service exists, as only this one is read.
+
 **The example is [blood_planner](https://forge.ourworld.tf/blood_code/blood_planner):** the service hero_planner in
 Blood, with the tutorial, the comparison with Rust, and the test under hero_proc.
 

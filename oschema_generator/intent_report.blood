@@ -1,0 +1,171 @@
+/// `oschema intent status` and `oschema intent check`: how the intent files of a service are. They write
+/// nothing. The hashes, the states and the rules are those of `lab tools intent`, which also writes the files.
+namespace oschema
+
+/// The hash the file of the service is made for: all domains, and what `hero_repo.toml` says the service is.
+priv fn module_hash(s: Schema, hashes: Vec<str>, about: str) -> str {
+    let pairs = [(s.domains[i].name.clone(), hashes[i].clone()) for i in 0..hashes.len()]
+    pairs.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    let h = std.crypto.Sha256.new()
+    h.update(std.bytes.of_str(FORMAT))
+    for (name, hash) in pairs {
+        h.update(std.bytes.of_str(name))
+        h.update([0u8])
+        h.update(std.bytes.of_str(hash))
+        h.update([0u8])
+    }
+    h.update(std.bytes.of_str(about))
+    "sha256:${rpcbin.hex(h.finish())}"
+}
+
+/// `./services/x/` and `services/x` are the same folder.
+priv fn plain_path(p: str) -> str {
+    let out = p.trim().clone()
+    while out.ends_with("/") { out = out[0..out.len() - 1].clone() }
+    while out.starts_with("./") || out.starts_with("/") { out = out[(if out.starts_with("/") { 1 } else { 2 })..out.len()].clone() }
+    out
+}
+
+/// What the `hero_repo.toml` above `root`, a full path, says of the service in the folder that holds `root`.
+priv fn about_service(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let home = std.path.parent(std.path.normalize(root)) ?? return ""
+    let dir = home.clone()
+    while !std.sys.Fs.exists(std.path.join(dir, "hero_repo.toml"))? {
+        let up = std.path.parent(dir) ?? return ""
+        if up == dir || up == "" { return "" }
+        dir = up
+    }
+    let text = std.sys.Fs.read_text(std.path.join(dir, "hero_repo.toml")) catch { std.Malformed { .. } => return "", std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path } }
+    let t = toml.parse(text) catch { toml.Error { .. } => return "" }
+    let here = plain_path(std.path.relative(dir, home))
+    for x in items_in(t, "services") {
+        if plain_path(text_in(x, "path")) != here { continue }
+        if text_in(x, "description") != "" { return text_in(x, "description") }
+        break
+    }
+    text_in(t, "description")
+}
+
+/// `missing`, `changed` (the schema is another one now) or `fresh`.
+priv fn state_of(file: Option<toml.Value>, hash: str) -> str {
+    let .Some(t) = file else { return "missing" }
+    if text_in(t, "source_hash") == hash { "fresh" } else { "changed" }
+}
+
+/// The same for a domain, or `incomplete`: its methods are not those of the schema.
+priv fn domain_state(file: Option<toml.Value>, hash: str, d: Domain) -> str {
+    let state = state_of(file, hash)
+    let .Some(t) = file else { return state }
+    if state != "fresh" { return state }
+    let named = [text_in(m, "name") for m in items_in(t, "method")]
+    for m in d.methods { if !named.contains(m.name) { return "incomplete" } }
+    for n in named { if !has_method(d, n) { return "incomplete" } }
+    state
+}
+
+priv fn short_hash(h: str) -> str {
+    let hex = if h.starts_with("sha256:") { h[7..h.len()].clone() } else { h.clone() }
+    if hex.len() == 0 { "-" } else { "${hex[0..hex.floor_char_boundary(std.num.min(hex.len(), 10))]}.." }
+}
+
+priv fn wide(s: str, n: u64) -> str { let out = s.clone(); while out.len() < n { out.push(" ") }; out }
+
+priv fn narrow(n: u64, w: u64) -> str { let text = "$n"; let out = ""; while out.len() + text.len() < w { out.push(" ") }; out.push(text); out }
+
+priv fn stored_in(file: Option<toml.Value>) -> str { if file is .Some(t) { short_hash(text_in(t, "source_hash")) } else { "-" } }
+
+/// What is known of a service before anything is said about it.
+priv struct Look { found: Intents, hashes: Vec<str>, whole: str }
+
+priv fn look(s: Schema, root: str, full: str) -> Look needs { std.sys.Fs } fails { std.sys.IoError } {
+    let hashes: Vec<str> = []
+    for d in s.domains { hashes.push(source_hash(s, d)?) }
+    let whole = module_hash(s, hashes, about_service(full)?)
+    Look { found: read_intents(s, root)?, hashes, whole }
+}
+
+/// A line for each domain, and one for the service. `only`: the domains to show; none is all of them.
+/// `full` is `root` as a full path: `hero_repo.toml` is looked for above it.
+pub fn intent_status(s: Schema, root: str, full: str, only: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let l = look(s, root, full)?
+    let out = "${s.service}  ($root)\n"
+    for i in 0..s.domains.len() {
+        let d = s.domains[i]
+        if only.len() > 0 && !only.contains(d.name) { continue }
+        let file = l.found.domains[i]
+        let unread: Vec<Finding> = []
+        let said = state_of(otoml_file(Spot { file: "${d.dir}/sentences.otoml", scope: "" }, mut unread)?, l.hashes[i])
+        out.push("  ${wide(d.name, 14)} ${wide(domain_state(file, l.hashes[i], d), 11)} ${narrow(d.methods.len(), 4)} methods  stored ${wide(stored_in(file), 13)} current ${short_hash(l.hashes[i])}  sentences $said\n")
+    }
+    if only.len() == 0 {
+        let top = l.found.top
+        out.push("  ${wide("(module)", 14)} ${wide(state_of(top, l.whole), 11)} ${narrow(s.domains.len(), 4)} domains  stored ${wide(stored_in(top), 13)} current ${short_hash(l.whole)}\n")
+    }
+    out
+}
+
+/// How a purpose is written. `method`: the name it must not repeat, or "".
+priv fn advise_purposes(purposes: Vec<str>, method: str, at: Spot, mut out: Vec<Finding>) {
+    for p in purposes {
+        let n: u64 = 0
+        for _ in p.chars() { n += 1 }
+        if n < 8 || n > 140 { at.advise(mut out, "a purpose has 8 to 140 characters, and this has $n: \"$p\"") }
+        if p.contains("\n") { at.advise(mut out, "a purpose is one line: \"$p\"") }
+        if p.trim_end().ends_with(".") { at.advise(mut out, "a purpose has no period at its end: \"$p\"") }
+        if method != "" && std.text.lower(p).contains(std.text.lower(method)) { at.advise(mut out, "a purpose does not repeat the name `$method`: \"$p\"") }
+    }
+}
+
+/// `see` of a `not_for` that points into this service must be there. Other services are not known here.
+priv fn advise_see(s: Schema, t: toml.Value, at: Spot, mut out: Vec<Finding>) {
+    for n in items_in(t, "not_for") {
+        let see = text_in(n, "see")
+        if !see.starts_with("${s.service}.") { continue }
+        let parts = see.split(".")
+        let good = false
+        if s.domain(parts[1]) is .Some(i) { good = parts.len() == 2 || (parts.len() == 3 && has_method(s.domains[i], parts[2])) }
+        if !good { at.advise(mut out, "`see` of a `not_for` is `$see`, and that is not in this service") }
+    }
+}
+
+/// All findings, what the Rust macro refuses and the advice, and whether one is an error.
+pub fn intent_check(s: Schema, root: str, full: str) -> (str, bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let l = look(s, root, full)?
+    let all = l.found.findings.clone()
+    if l.found.top is .Some(t) {
+        let at = Spot { file: "$root/intent.otoml", scope: s.service.clone() }
+        advise_purposes(texts_in(t, "purposes"), "", at, mut all)
+        advise_see(s, t, at, mut all)
+        if text_in(t, "source_hash") != l.whole { at.advise(mut all, "stale: the domains or the description in hero_repo.toml are others now") }
+    }
+    let files: u64 = 0
+    let stale: u64 = 0
+    let methods: u64 = 0
+    let written: u64 = 0
+    for i in 0..s.domains.len() {
+        let d = s.domains[i]
+        methods += d.methods.len()
+        let .Some(t) = l.found.domains[i] else { continue }
+        files += 1
+        let at = Spot { file: "${d.dir}/intent.otoml", scope: "${s.service}.${d.name}" }
+        advise_purposes(texts_in(t, "purposes"), "", at, mut all)
+        advise_see(s, t, at, mut all)
+        for m in items_in(t, "method") {
+            written += 1
+            let here = at.in_method(text_in(m, "name"))
+            advise_purposes(texts_in(m, "purposes"), text_in(m, "name"), here, mut all)
+            advise_see(s, m, here, mut all)
+        }
+        if domain_state(l.found.domains[i], l.hashes[i], d) != "fresh" { stale += 1 }
+        if text_in(t, "source_hash") != l.hashes[i] { at.advise(mut all, "stale: the schema of the domain is another one now") }
+    }
+    let top = match state_of(l.found.top, l.whole) { "missing" => "no", "fresh" => "yes", _ => "stale" }
+    let out = "${wide(s.service, 20)} module $top  domains $files/${s.domains.len()}  methods $written/$methods  stale $stale\n"
+    let errors: u64 = 0
+    for f in all {
+        if f.error { errors += 1 }
+        out.push("  ${if f.error { "error" } else { "warning" }}: ${f.file} [${f.scope}]: ${f.what}\n")
+    }
+    out.push("\n$errors error(s), ${all.len() - errors} warning(s)\n")
+    (out, errors > 0)
+}

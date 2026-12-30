@@ -133,10 +133,12 @@ priv fn Parser.definition(mut p: Parser, mut s: Schema, mut d: Domain) fails { W
     p.comments()
     p.want("=")?
     p.comments()
+    let before = d.imports.len()
     let ty = p.type_expr(mut s, mut d)?
+    let names = [d.imports[i].domain.clone() for i in before..d.imports.len()]
     let is_object = s.nodes[ty] is Ty.Object { .. }
     p.behind_comment(mut doc)
-    d.defs.push(Def { name, ty, doc, root: root && is_object, translatable, typed, file: p.file.clone(), line })
+    d.defs.push(Def { name, ty, doc, root: root && is_object, translatable, typed, names, file: p.file.clone(), line })
 }
 
 priv fn Parser.type_expr(mut p: Parser, mut s: Schema, mut d: Domain) -> u64 fails { Wrong } {

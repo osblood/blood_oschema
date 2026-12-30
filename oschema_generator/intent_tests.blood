@@ -1,0 +1,109 @@
+/// `oschema intent`: a small service in memory, with every state a file can be in.
+namespace oschema
+
+priv fn file(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(path, std.bytes.of_str(text))? }
+
+priv const ROOT: str = "/r/services/shop/oschemas"
+
+/// `label` is named by `goods`, and `sales` takes a type of `goods` that names it.
+priv fn shop() needs { std.sys.Fs } fails { std.sys.IoError } {
+    for d in ["label", "goods", "sales"] { std.sys.Fs.make_dir_all("$ROOT/$d")? }
+    file("/r/hero_repo.toml", "description = \"all\"\n[[services]]\nname = \"shop\"\npath = \"./services/shop/\"\ndescription = \"A shop.\"\n")?
+    file("$ROOT/label/a.oschema", "Label = {\n  text: str\n}\n")?
+    file("$ROOT/goods/a.oschema", "Item = {\n  label: label:Label\n}\n")?
+    file("$ROOT/sales/a.oschema", "Sale = {\n  item: goods:Item\n}\n\nservice SalesService {\n  version: \"1.0.0\"\n  sale_make(req: Sale) -> bool\n  sale_undo(req: Sale) -> bool\n}\n")?
+}
+
+priv fn intent(hash: str, purposes: str, methods: str) -> str {
+    "O:\nformat = \"hero.intent/1\"\nlevel = \"domain\"\nmodule = \"shop\"\ndomain = \"sales\"\nsource_hash = \"$hash\"\npurposes = [$purposes]\n$methods"
+}
+
+priv fn method(name: str, purposes: str) -> str { "[[method]]\nname = \"$name\"\npurposes = [$purposes]\n" }
+
+priv const GOOD: str = "\"sell a loaf of bread\", \"ring up two coffees\", \"charge the customer at the door\""
+
+/// The line of `status` for `name`.
+priv fn line_of(text: str, name: str) -> str {
+    for l in text.split("\n") { if l.starts_with("  $name ") { return std.text.join(pieces(l), " ") } }
+    ""
+}
+
+test "the hash has the domains that an imported type names itself" {
+    provide { std.sys.MemFs } {
+        shop()?
+        let s = load(ROOT, "shop", [])?
+        let h = std.crypto.Sha256.new()
+        h.update(std.bytes.of_str(FORMAT))
+        h.update(std.bytes.of_str("a.oschema"))
+        h.update([0u8])
+        h.update(std.sys.Fs.read("$ROOT/sales/a.oschema")?)
+        h.update([0u8])
+        for name in ["goods", "label"] { h.update(std.bytes.of_str(source_hash(s, s.domains[s.domain(name) ?? 0])?)) }
+        assert source_hash(s, s.domains[s.domain("sales") ?? 0])? == "sha256:${rpcbin.hex(h.finish())}"
+    }
+}
+
+test "status says missing, changed, incomplete and fresh" {
+    provide { std.sys.MemFs } {
+        shop()?
+        let s = load(ROOT, "shop", [])?
+        let hash = source_hash(s, s.domains[s.domain("sales") ?? 0])?
+        let at = "$ROOT/sales/intent.otoml"
+        assert line_of(intent_status(s, ROOT, ROOT, [])?, "sales").starts_with("sales missing 2 methods stored - current ")
+        file(at, intent("sha256:00", GOOD, ""))?
+        assert line_of(intent_status(s, ROOT, ROOT, [])?, "sales").starts_with("sales changed 2 methods stored 00.. ")
+        file(at, intent(hash, GOOD, method("sale_make", GOOD)))?
+        assert line_of(intent_status(s, ROOT, ROOT, [])?, "sales").starts_with("sales incomplete ")
+        file(at, intent(hash, GOOD, "${method("sale_make", GOOD)}${method("sale_undo", GOOD)}"))?
+        file("$ROOT/sales/sentences.otoml", "O:\nsource_hash = \"$hash\"\n")?
+        let line = line_of(intent_status(s, ROOT, ROOT, [])?, "sales")
+        assert line.starts_with("sales fresh ") && line.ends_with(" sentences fresh")
+        // One domain only: no other, and no line for the service.
+        let one = intent_status(s, ROOT, ROOT, ["sales"])?
+        assert line_of(one, "sales") == line && line_of(one, "goods") == "" && line_of(one, "(module)") == ""
+    }
+}
+
+test "the file of the service is stale when hero_repo.toml says something else" {
+    provide { std.sys.MemFs } {
+        shop()?
+        let s = load(ROOT, "shop", [])?
+        let hashes: Vec<str> = []
+        for d in s.domains { hashes.push(source_hash(s, d)?) }
+        let top = intent(module_hash(s, hashes, "A shop."), GOOD, "").replace("\"domain\"", "\"module\"")
+        file("$ROOT/intent.otoml", top)?
+        assert line_of(intent_status(s, ROOT, ROOT, [])?, "(module)").starts_with("(module) fresh 3 domains ")
+        file("/r/hero_repo.toml", "description = \"all\"\n")?
+        assert line_of(intent_status(s, ROOT, ROOT, [])?, "(module)").starts_with("(module) changed ")
+        assert intent_check(s, ROOT, ROOT)?.0.contains("warning: $ROOT/intent.otoml [shop]: stale")
+    }
+}
+
+test "check finds all that is wrong, and advice is no error" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        shop()?
+        let s = load(ROOT, "shop", [])?
+        let hash = source_hash(s, s.domains[s.domain("sales") ?? 0])?
+        let at = "$ROOT/sales/intent.otoml"
+        let (none, bad) = intent_check(s, ROOT, ROOT)?
+        assert !bad && none.ends_with("\n0 error(s), 0 warning(s)\n")
+        // Too few, a period, and a `see` that is not there: advice.
+        file(at, intent(hash, "\"sell a loaf of bread.\", \"ring up two coffees\", \"tea\"", "[[not_for]]\ntext = \"x\"\nsee = \"shop.sales.sale_gone\"\n[[not_for]]\ntext = \"y\"\nsee = \"shop.sales.sale_undo\"\n[[not_for]]\ntext = \"z\"\nsee = \"other.a\"\n${method("sale_make", "\"please sale_make this\", \"sell it to them\"")}"))?
+        let (advice, wrong) = intent_check(s, ROOT, ROOT)?
+        assert !wrong && advice.ends_with("\n0 error(s), 7 warning(s)\n")
+        assert advice.contains("sale_gone") && !advice.contains("see` of a `not_for` is `shop.sales.sale_undo") && !advice.contains("other.a")
+        assert load_intents(s, ROOT)?[s.domain("sales") ?? 0].is_some()
+        // The same twice, a method that is not there, one that is there twice, and too few: each is said.
+        file(at, intent(hash, "\"sell bread\", \"Sell, bread!\", \"ring up two coffees\"", "${method("sale_gone", GOOD)}${method("sale_make", GOOD)}${method("sale_make", "\"sell it now\"")}"))?
+        let (errors, failed) = intent_check(s, ROOT, ROOT)?
+        assert failed && errors.contains("\n4 error(s), ")
+        for part in ["\"Sell, bread!\" is there twice", "no method `sale_gone`", "`sale_make` is there twice", "[shop.sales.sale_make]: 1 purposes"] { assert errors.contains(part) }
+        // A build goes on without them.
+        assert load_intents(s, ROOT)?[s.domain("sales") ?? 0].is_none()
+        // Not OTOML, and of another service.
+        file(at, "O:\nformat = \n")?
+        assert intent_check(s, ROOT, ROOT)?.1
+        file(at, intent(hash, GOOD, "").replace("\"shop\"", "\"inn\""))?
+        assert intent_check(s, ROOT, ROOT)?.0.contains("its `module` is `inn`, and must be `shop`")
+    }
+}

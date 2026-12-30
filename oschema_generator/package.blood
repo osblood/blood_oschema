@@ -2,5 +2,7 @@
 Package {
     name: "oschema"
     entry: "oschema.main"
+    // For std.sys.cwd: where a path that is not a full one begins. No C of our own.
+    ffi: Ffi { symbols: [] }
     deps: [Dep { name: "rpcbin" }, Dep { name: "toml", source: .Blood }]
 }
