@@ -14,7 +14,7 @@ It needs Blood 0.0.26 and `blood_lib` beside this repo. `make setup` installs wh
 | Folder | What it holds |
 |---|---|
 | `oschema_generator` | the parser of `.oschema`, and the generator |
-| `lib` | not in git: `rpcbin` and `store`, brought from `../blood_lib` by `make libs`. Change them there, never here. `lib.rev` says which commit |
+| `lib` | not in git: `rpcbin` and `store`, brought from `../blood_lib` by `make libs`. Change them there, never here. It is always the newest of the branch |
 | `cases` | a schema with every construct, and the bytes that Rust makes of it |
 | `services` | the contract of hero_proc, to test with: copy it again from its repo, do not edit it |
 | [compatibility_test](compatibility_test/README.md) | Blood and Rust write the same OpenRPC documents |

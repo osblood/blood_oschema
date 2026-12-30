@@ -6,7 +6,7 @@
 # `gen/` is not in git: it is written from the schemas by `oschema`, which is built first, so what is
 # compiled always belongs to this generator and these schemas.
 .DEFAULT_GOAL := help
-# The shared libraries, from ../blood_lib into lib/: libs, libs-check, libs-pin (skill blood_lib).
+# The shared libraries, from ../blood_lib into lib/: libs, libs-check, libs-pushed (skill blood_lib).
 include lib.mk
 
 export PATH := $(HOME)/.local/blood:$(PATH)
@@ -81,5 +81,5 @@ books: ## The manual, into ~/Downloads
 	@for b in docs/*/booklet.toml; do hdocs build $$(dirname $$b); done
 
 push: libs ## Commit all and push this branch: make push M='why'. Push blood_lib first
-	$(if $(M),@$(MAKE) --no-print-directory libs-pin)
+	$(if $(M),@$(MAKE) --no-print-directory libs-pushed)
 	$(if $(M),lab repo push -m "$(M)" --no-dependents,$(error say why: make push M='...'))
