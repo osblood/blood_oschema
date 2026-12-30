@@ -292,14 +292,15 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
     out.push("/// What is stored in this domain.\npub fn stored() -> store.Domain {\n    store.Domain { name: ${quoted(d.name)}, oschema: $VERSION, shape: ${quoted(short(shape))}, kinds: [${std.text.join(kinds, ", ")}], fields: $index }\n}\n\n")
     out.push("/// Opens the rows of this domain; called at the start. The index is filled when it has to be.\npub fn open_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {\n")
     out.push(if fields.len() > 0 { "    if store.open(stored())? {\n$opens    }\n}\n\n" } else { "    let _ = store.open(stored())?\n}\n\n" })
-    let (texts, reads) = ("", "")
-    for r in all {
-        let (kind, t) = (quoted(snake(r.name)), word(r.name))
-        texts.push("        $kind => store.json_of<$t>(value),\n")
-        reads.push("        $kind => store.form_of<$t>(json),\n")
+    out.push("/// A row of this domain as text, and back.\n")
+    for (head, call, arg, gives) in [
+        ("row_as_text(kind: str, value: std.Vec<u8>)", "text_form", "value", "str"),
+        ("row_of_text(kind: str, text: str)", "form_of_text", "text", "store.Form"),
+        ("row_of_bytes(kind: str, value: std.Vec<u8>)", "form_of_bytes", "value", "store.Form"),
+    ] {
+        let arms = std.text.join(["        ${quoted(snake(r.name))} => store.$call<${word(r.name)}>($arg),\n" for r in all], "")
+        out.push("pub fn $head -> std.Option<$gives> {\n    match kind {\n$arms        _ => .None,\n    }\n}\n\n")
     }
-    out.push("/// A row of this domain as JSON, and back.\npub fn row_json(kind: str, value: std.Vec<u8>) -> std.Option<str> {\n    match kind {\n$texts        _ => .None,\n    }\n}\n\n")
-    out.push("pub fn row_read(kind: str, json: str) -> std.Option<store.Form> {\n    match kind {\n$reads        _ => .None,\n    }\n}\n\n")
     out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock${if folders { ", std.sys.Fs, std.sys.Stdio, rpcbin.Caller" } else { "" }} } {\n$layer}\n")
     .Some(out)
 }

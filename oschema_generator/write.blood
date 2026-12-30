@@ -197,20 +197,68 @@ priv fn Writer.words(mut w: Writer, ty: u64, name: str, words: Vec<str>, doc: Ve
 priv fn Writer.stored(w: Writer, ty: u64) -> str { if ty < w.kept.len() && w.kept[ty] { ", store.Obin" } else { "" } }
 
 priv fn Writer.object(mut w: Writer, ty: u64, name: str, fields: Vec<Field>, doc: Vec<str>, inline: bool, json: bool) fails { Wrong } {
+    let twin: Vec<(str, str, str)> = []
+    let amounts = false
+    for f in fields {
+        let of = w.ty(f.ty, "$name${pascal(f.name)}")?
+        let seen: Vec<str> = []
+        if w.holds(f.ty, name, mut seen) { of = "std.Box<$of>" }
+        if f.optional && f.default is .None { of = "std.Option<$of>" }
+        if of.contains(AMOUNT) { amounts = true }
+        twin.push((word(f.name), of, if w.default(f) is .Some(v) { " = $v" } else { "" }))
+    }
     for line in doc { w.says("/// $line") }
-    w.says("@derive(rpcbin.Wire${w.stored(ty)}${if json { ", std.Json" } else { "" }})")
+    w.says("@derive(rpcbin.Wire${w.stored(ty)}${if json && !amounts { ", std.Json" } else { "" }})")
     if inline { w.says("@rpcbin.Wire(inline: true)") }
     w.says("pub struct ${word(name)} {")
-    for f in fields {
-        for line in doc_lines(f.doc, f.name) { w.says("    /// $line") }
-        let ty = w.ty(f.ty, "$name${pascal(f.name)}")?
-        let seen: Vec<str> = []
-        if w.holds(f.ty, name, mut seen) { ty = "std.Box<$ty>" }
-        if f.optional && f.default is .None { ty = "std.Option<$ty>" }
-        let start = if w.default(f) is .Some(v) { " = $v" } else { "" }
-        w.says("    pub ${word(f.name)}: $ty$start,")
+    for i in 0..fields.len() {
+        for line in doc_lines(fields[i].doc, fields[i].name) { w.says("    /// $line") }
+        w.says("    pub ${twin[i].0}: ${twin[i].1}${twin[i].2},")
     }
     w.says("}\n")
+    if json && amounts { w.twin(word(name), twin) }
+}
+
+/// An amount in a program.
+priv const AMOUNT: str = "(str, u64)"
+
+/// How a field with amounts goes to its JSON, and back. `.None`: `std.Json` cannot have it.
+priv fn there_and_back(of: str) -> Option<(str, str)> {
+    match of {
+        "(str, u64)" => .Some(("rpcbin.amount(#)", "#.pair()")),
+        "std.Option<(str, u64)>" => .Some(("if # is .Some(v) { std.Option.Some(rpcbin.amount(v)) } else { std.Option<rpcbin.Amount>.None }", "if # is .Some(v) { std.Option.Some(v.pair()) } else { std.Option<(str, u64)>.None }")),
+        "std.Vec<(str, u64)>" => .Some(("[rpcbin.amount(v) for v in #]", "[v.pair() for v in #]")),
+        "std.Map<str, (str, u64)>" => .Some(("std.Map.from([(k.clone(), rpcbin.amount(v)) for (k, v) in #.entries()])", "std.Map.from([(k.clone(), v.pair()) for (k, v) in #.entries()])")),
+        _ => .None,
+    }
+}
+
+/// A pair has no form in `std.Json`. A type with an amount goes through one that is the same but for its amounts.
+priv fn Writer.twin(mut w: Writer, name: str, fields: Vec<(str, str, str)>) {
+    let (to, back) = ("", "")
+    w.says("@derive(std.Json)\npriv struct ${name}InJson {")
+    for (n, of, start) in fields {
+        w.says("    priv $n: ${of.replace(AMOUNT, "rpcbin.Amount")}$start,")
+        let (a, b) = if of.contains(AMOUNT) { there_and_back(of) ?? ("#", "#") } else { ("#.clone()", "#.clone()") }
+        to.push("$n: ${a.replace("#", "x.$n")}, ")
+        back.push("$n: ${b.replace("#", "j.$n")}, ")
+    }
+    w.says("}\npriv fn ${name}InJson.back(j: ${name}InJson) -> $name { $name { $back} }\n")
+    w.says("impl std.Json for $name {")
+    w.says("    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(${name}InJson { $to}, mut out, mut at) }")
+    w.says("    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json<${name}InJson>(bytes, mut at)?.back() }")
+    w.says("    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at<${name}InJson>(bytes, mut at, depth)?.back() }")
+    w.says("    fn absent() -> Self fails { std.json.Bad } { std.Json.absent<${name}InJson>()?.back() }")
+    w.says("}\n")
+}
+
+/// Whether this is an amount, or a list or a map of them: what `there_and_back` knows.
+priv fn Writer.is_amounts(w: Writer, ty: u64, inside: bool) -> bool {
+    match w.s.nodes[w.s.behind(w.d, ty)] {
+        Ty.Prim { name } => name == "ocur",
+        Ty.List { of } | Ty.Dict { of } => !inside && w.is_amounts(of, true),
+        _ => false,
+    }
 }
 
 /// Types that were met inside another one.
@@ -224,7 +272,7 @@ priv fn Writer.rest(mut w: Writer) fails { Wrong } {
     }
 }
 
-/// `std.Json` has no form for a box, a filter or a pair.
+/// `std.Json` has no form for a box, a filter or a pair. For an amount we make one: see `twin`.
 priv fn Writer.has_json(w: Writer, ty: u64, mut seen: Vec<str>) -> bool {
     match w.s.nodes[ty] {
         Ty.Filter { .. } | Ty.Tuple { .. } => false,
@@ -237,7 +285,7 @@ priv fn Writer.has_json(w: Writer, ty: u64, mut seen: Vec<str>) -> bool {
             if w.s.nodes[w.d.defs[at].ty] is Ty.Object { fields } { for f in fields { if w.holds(f.ty, name, mut boxed) { return false } } }
             w.has_json(w.d.defs[at].ty, mut seen)
         },
-        Ty.Object { fields } => { for f in fields { if !w.has_json(f.ty, mut seen) { return false } }; true },
+        Ty.Object { fields } => { for f in fields { if !(w.is_amounts(f.ty, f.optional && f.default is .None && !(w.s.nodes[w.s.behind(w.d, f.ty)] is Ty.Prim { .. })) || w.has_json(f.ty, mut seen)) { return false } }; true },
         Ty.List { of } => w.has_json(of, mut seen),
         Ty.Dict { of } => w.has_json(of, mut seen),
         _ => true,
@@ -406,11 +454,16 @@ pub fn joined(s: Schema, pkg: str) -> str {
     let kept = [d.name.clone() for d in s.domains if roots(d).len() > 0]
     if kept.len() > 0 {
         let all = std.text.join(["$pkg.$n.stored()" for n in kept], ", ")
-        let texts = std.text.join(["            ${quoted(n)} => $pkg.$n.row_json(kind, value),\n" for n in kept], "")
-        let reads = std.text.join(["            ${quoted(n)} => $pkg.$n.row_read(kind, json),\n" for n in kept], "")
-        out.push("\n/// Every stored type of this service, for what makes files of its rows.\npub layer Forms.All: store.Forms {\n    fn domains() -> std.Vec<store.Domain> { [$all] }\n")
-        out.push("    fn json(domain: str, kind: str, value: std.Vec<u8>) -> std.Option<str> {\n        match domain {\n$texts            _ => .None,\n        }\n    }\n")
-        out.push("    fn read(domain: str, kind: str, json: str) -> std.Option<store.Form> {\n        match domain {\n$reads            _ => .None,\n        }\n    }\n}\n")
+        out.push("\n/// Every stored type of this service, for what brings its rows elsewhere.\npub layer Forms.All: store.Forms {\n    fn domains() -> std.Vec<store.Domain> { [$all] }\n")
+        for (head, call, arg, gives) in [
+            ("text(domain: str, kind: str, value: std.Vec<u8>)", "row_as_text", "value", "str"),
+            ("from_text(domain: str, kind: str, text: str)", "row_of_text", "text", "store.Form"),
+            ("from_bytes(domain: str, kind: str, value: std.Vec<u8>)", "row_of_bytes", "value", "store.Form"),
+        ] {
+            let arms = std.text.join(["            ${quoted(n)} => $pkg.$n.$call(kind, $arg),\n" for n in kept], "")
+            out.push("    fn $head -> std.Option<$gives> {\n        match domain {\n$arms            _ => .None,\n        }\n    }\n")
+        }
+        out.push("}\n")
     }
     out
 }

@@ -8,7 +8,7 @@ The parser was held next to the Rust one on all services of Hero, and on a schem
 |---|---|
 | `bool`, `u8` to `u64`, `i8` to `i64`, `f32`, `f64`, `str` | the same |
 | `otime`, `obin` | `rpcbin.Time`, `rpcbin.Bin` |
-| `ocur` | `(str, i64)` |
+| `ocur` | `(str, u64)`; in the text of a row `["usd", 1250000]` |
 | `oaddress` | `rpcbin.Address` |
 | `olocation`, `sid` | `str` |
 | `"a" \| "b"` | an enum. A word that Blood uses itself is written as `r#word` |
