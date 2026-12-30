@@ -1,0 +1,7 @@
+# cases.prices: a stored type with a pair in it, for which there is no JSON form
+
+# Price [rootobject]
+Price = {
+  label:  str
+  amount: ocur
+}

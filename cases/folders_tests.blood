@@ -41,3 +41,16 @@ test "rows go to a folder and come back" {
         }
     }
 }
+
+test "a domain with a type that has no JSON form says that folders are not made yet" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is("cases", 0) } {
+        store.make_tables()?
+        cases.prices.open_rows()?
+        let p = store.set<cases.prices.Price>(cases.prices.Price { label: "tea", amount: ("EUR", 3) })?
+        assert store.get<cases.prices.Price>(p)?.amount.1 == 3
+        provide { cases.prices.PricesRows.Stored } {
+            assert (try cases.prices.PricesRows.export("/out")) is .Err(_)
+            assert (try cases.prices.PricesRows.seed("/out")) is .Err(_)
+        }
+    }
+}

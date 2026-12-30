@@ -244,6 +244,13 @@ priv fn Writer.has_json(w: Writer, ty: u64, mut seen: Vec<str>) -> bool {
     }
 }
 
+/// Whether a type of the domain itself has a form in `std.Json`.
+pub fn Writer.json_of(w: Writer, def: Def) -> bool {
+    let seen: Vec<str> = [def.name.clone()]
+    let boxed: Vec<str> = []
+    w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
+}
+
 pub fn api_name(d: Domain) -> str { "${pascal(d.name)}Api" }
 
 /// `fn log_find(filter: LogFilter) -> std.Vec<LogEntry> fails { rpcbin.Fault }`
@@ -342,9 +349,7 @@ pub fn declarations(s: Schema, d: Domain, pkg: str) -> str fails { Wrong } {
         if def.origin.len() > 0 { continue }
         let doc = doc_lines(def.doc, def.name)
         let node = s.nodes[def.ty].clone()
-        let seen: Vec<str> = [def.name.clone()]
-        let boxed: Vec<str> = []
-        let json = w.has_json(def.ty, mut seen) && !w.holds(def.ty, def.name, mut boxed)
+        let json = w.json_of(def)
         if s.words(def.ty) is .Some(words) { w.words(def.ty, def.name, words, doc) } else if node is Ty.Object { fields } { w.object(def.ty, def.name, fields, doc, false, json)? }
         w.rest()?
     }
