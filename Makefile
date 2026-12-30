@@ -52,6 +52,7 @@ build: gen ## The generator, and gen/ of the cases
 
 release: ## The generator, optimized
 	@$(MAKE) --no-print-directory build MODE=
+	@cp $(BIN)/oschema $(BIN)/hoschema # the name it is installed and downloaded by
 
 install: ## The generator, optimized, in ~/hero/bin as hoschema
 	@$(MAKE) --no-print-directory generator MODE=
