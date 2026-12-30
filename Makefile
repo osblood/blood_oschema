@@ -41,7 +41,7 @@ ALONE := target/generator
 generator: libs ## The generator, from its source
 	@mkdir -p $(BIN) $(ALONE)/lib
 	@$(BLOOD_LIB)/scripts/mirror.py oschema_generator $(ALONE)/oschema_generator lib/rpcbin $(ALONE)/lib/rpcbin
-	@printf 'Workspace {\n    toolchain: "0.0.26"\n    members: ["lib/rpcbin", "oschema_generator"]\n}\n' > $(ALONE)/workspace.new
+	@printf 'Workspace {\n    toolchain: "%s"\n    members: ["lib/rpcbin", "oschema_generator"]\n}\n' "$$(sed -n 's/.*toolchain: "\([^"]*\)".*/\1/p' workspace.blood)" > $(ALONE)/workspace.new
 	@cmp -s $(ALONE)/workspace.new $(ALONE)/workspace.blood || { cp $(ALONE)/workspace.new $(ALONE)/workspace.blood; cd $(ALONE) && blood pkg lock > /dev/null; }
 	@cd $(ALONE) && $(BLOOD) build $(MODE) oschema.main -o ../../$(BIN)/oschema
 
