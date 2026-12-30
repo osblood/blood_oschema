@@ -368,6 +368,15 @@ pub fn joined(s: Schema, pkg: str) -> str {
         }
         out.push("    rpcbin.no_${if call == "dispatch" { "method" } else { "stream" }}()?\n}\n")
     }
+    let kept = [d.name.clone() for d in s.domains if roots(d).len() > 0]
+    if kept.len() > 0 {
+        let all = std.text.join(["$pkg.$n.stored()" for n in kept], ", ")
+        let texts = std.text.join(["            ${quoted(n)} => $pkg.$n.row_json(kind, value),\n" for n in kept], "")
+        let reads = std.text.join(["            ${quoted(n)} => $pkg.$n.row_read(kind, json),\n" for n in kept], "")
+        out.push("\n/// Every stored type of this service, for what makes files of its rows.\npub layer Forms.All: store.Forms {\n    fn domains() -> std.Vec<store.Domain> { [$all] }\n")
+        out.push("    fn json(domain: str, kind: str, value: std.Vec<u8>) -> std.Option<str> {\n        match domain {\n$texts            _ => .None,\n        }\n    }\n")
+        out.push("    fn read(domain: str, kind: str, json: str) -> std.Option<store.Form> {\n        match domain {\n$reads            _ => .None,\n        }\n    }\n}\n")
+    }
     out
 }
 
