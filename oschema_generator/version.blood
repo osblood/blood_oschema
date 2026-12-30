@@ -3,7 +3,7 @@ namespace oschema
 
 /// Raise this when the generator writes something else for the same schema. `version_tests.blood`
 /// fails when that is forgotten.
-pub const VERSION: u64 = 3
+pub const VERSION: u64 = 5
 
 /// The first line of every generated file.
 pub fn made_by() -> str { "/// oschema $VERSION" }

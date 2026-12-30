@@ -272,10 +272,45 @@ priv fn mark(s: Schema, d: Domain, ty: u64, mut kept: Vec<bool>) {
     }
 }
 
-/// A type that another domain keeps in its rows is kept too, so all domains are looked at.
+/// Whether everything in a type can stand in a row.
+priv fn fits(s: Schema, d: Domain, ty: u64, depth: u64) -> bool {
+    // A type that holds itself: its other fields were looked at.
+    if depth > 24 { return true }
+    match s.nodes[ty] {
+        Ty.Prim { name } => name != "obin" && name != "any" && name != "oaddress",
+        Ty.Named { .. } => { let at = s.behind(d, ty); at != ty && fits(s, d, at, depth + 1) },
+        Ty.Object { fields } => { for f in fields { if !fits(s, d, f.ty, depth + 1) { return false } }; true },
+        Ty.List { of } => fits(s, d, of, depth + 1),
+        Ty.Dict { of } => fits(s, d, of, depth + 1),
+        Ty.Tuple { of } => { if of.len() != 2 { return false }; for x in of { if !fits(s, d, x, depth + 1) { return false } }; true },
+        _ => s.words(ty) is .Some(_),
+    }
+}
+
+/// Whether a domain has types that no method and no row uses. They are for the server itself: what it sends to others of its
+/// kind, or keeps in a table of its own.
+priv fn has_own(s: Schema, d: Domain) -> bool {
+    let used: Vec<bool> = Vec.filled(s.nodes.len(), false)
+    for r in roots(d) { mark(s, d, r.ty, mut used) }
+    for m in d.methods {
+        for p in m.params { mark(s, d, p.ty, mut used) }
+        if m.result is .Some(ty) { mark(s, d, ty, mut used) }
+        for e in m.errors { mark(s, d, e, mut used) }
+        if m.stream is .Some(x) { for name in x.emits { if d.find(name) is .Some(i) { mark(s, d, d.defs[i].ty, mut used) } } }
+        if m.stream is .Some(x) { if d.find(x.filter) is .Some(i) { mark(s, d, d.defs[i].ty, mut used) } }
+    }
+    for x in d.defs { if x.origin.is_empty() && !x.made && !used[x.ty] { return true } }
+    false
+}
+
+/// A type that another domain keeps in its rows is kept too, so all domains are looked at. In a domain with types of the server's
+/// own all types can be written as a row: which of them the server sends or keeps is not in the schema.
 priv fn kept_of(s: Schema) -> Vec<bool> {
     let kept: Vec<bool> = Vec.filled(s.nodes.len(), false)
-    for d in s.domains { for r in roots(d) { mark(s, d, r.ty, mut kept) } }
+    for d in s.domains {
+        for r in roots(d) { mark(s, d, r.ty, mut kept) }
+        if has_own(s, d) { for x in d.defs { if x.origin.is_empty() && !x.made && fits(s, d, x.ty, 0) { mark(s, d, x.ty, mut kept) } } }
+    }
     kept
 }
 

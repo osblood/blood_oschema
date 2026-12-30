@@ -99,6 +99,23 @@ priv fn tidied(ty: str, field: str, v: str, list: bool) -> str {
     if list { "[$made for m in $v]" } else { made }
 }
 
+/// Where a type has times and floats, which a file of a row writes in another way than JSON.
+priv fn forms_of(s: Schema, d: Domain, ty: u64, path: str, inside: Vec<str>, mut out: Vec<str>) {
+    if s.nodes[ty] is Ty.Named { name } {
+        // A type that holds itself: its first level is known.
+        if inside.contains(name) { return () }
+        if d.find(name) is .Some(at) { let more = inside.clone(); more.push(name.clone()); forms_of(s, d, d.defs[at].ty, path, more, mut out) }
+        return ()
+    }
+    match s.nodes[ty] {
+        Ty.Prim { name } => if name == "otime" || name == "f64" || name == "f32" { out.push("(${quoted(path)}, ${quoted(if name == "otime" { "time" } else { "float" })})") },
+        Ty.Object { fields } => for f in fields { forms_of(s, d, f.ty, if path.len() == 0 { f.name.clone() } else { "$path.${f.name}" }, inside, mut out) },
+        Ty.List { of } => forms_of(s, d, of, "$path[]", inside, mut out),
+        Ty.Dict { of } => forms_of(s, d, of, "$path{}", inside, mut out),
+        _ => (),
+    }
+}
+
 /// `impl store.Row for Card`.
 priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
     let Ty.Object { fields } = s.nodes[r.ty].clone() else { return "" }
@@ -157,6 +174,9 @@ priv fn row_impl(s: Schema, d: Domain, r: Def) -> str fails { Wrong } {
     listed(mut out, "fn only(x: Self) -> std.Vec<store.Only>", only)
     listed(mut out, "fn points(x: Self) -> std.Vec<store.Point>", points)
     listed(mut out, "fn holders() -> std.Vec<store.Holder>", holders_of(s, d, r.name))
+    let forms: Vec<str> = []
+    forms_of(s, d, r.ty, "", [], mut forms)
+    listed(mut out, "fn forms() -> std.Vec<(str, str)>", forms)
     out.push("}\n\n")
     out
 }
@@ -244,7 +264,26 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
             if body.len() > 0 { layer.push("    ${w.signature(m)?} $body\n") }
         }
     }
-    for m in methods_of(d, true) { if m.name == "export" || m.name == "seed" || m.name == "apply" || m.name == "plan" { layer.push("    ${w.signature(m)?} { rpcbin.not_made(\"${m.name}\")? }\n") } }
+    let folders = false
+    let ts = [word(r.name) for r in all]
+    ts.sort_by() { a, b => std.text.cmp(a, b) }
+    for m in methods_of(d, true) {
+        let body = if m.name == "export" { "        store.export_folder(dir, ${quoted(d.name)})?\n        let n = 0\n${std.text.join(["        n += store.export_rows<$t>(dir)?\n" for t in ts], "")}        n\n" }
+            else if m.name == "seed" { "        store.need_folder(dir)?\n        let n = 0\n${std.text.join(["        n += store.seed_rows<$t>(dir)?\n" for t in ts], "")}        n\n" }
+            else if m.name == "apply" { "        converge(dir, false)?\n" } else if m.name == "plan" { "        converge(dir, true)?\n" } else { "" }
+        if body.len() == 0 { continue }
+        folders = true
+        layer.push("    ${w.signature(m)?} {\n$body    }\n")
+    }
+    if folders {
+        out.push("/// Makes the rows what a folder says, or only counts what would change.\npriv fn converge(dir: str, dry: bool) -> i64 needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {\n    store.need_folder(dir)?\n")
+        out.push("    let r = store.run_of(dir, ${quoted(d.name)}, [${std.text.join([quoted(t) for t in ts], ", ")}], dry)?\n")
+        for t in ts { out.push("    store.scan<$t>(mut r)?\n") }
+        out.push("    store.decide(mut r)?\n")
+        for t in ts { out.push("    store.write_rows<$t>(mut r)?\n") }
+        for t in ts { out.push("    store.drop_rows<$t>(mut r)?\n") }
+        out.push("    store.finish(r)?\n}\n\n")
+    }
     // The id of `_set` is made of the whole form of a row, so it is another one when the row is.
     let shape = ""
     let kinds: Vec<str> = []
@@ -261,7 +300,7 @@ pub fn rows_file(s: Schema, d: Domain, pkg: str) -> Option<str> fails { Wrong } 
     }
     out.push("/// A row of this domain as JSON, and back.\npub fn row_json(kind: str, value: std.Vec<u8>) -> std.Option<str> {\n    match kind {\n$texts        _ => .None,\n    }\n}\n\n")
     out.push("pub fn row_read(kind: str, json: str) -> std.Option<store.Form> {\n    match kind {\n$reads        _ => .None,\n    }\n}\n\n")
-    out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock } {\n$layer}\n")
+    out.push("/// The methods of the stored types.\npub layer ${rows_name(d)}.Stored: ${rows_name(d)} needs { sql.Db, store.Place, std.sys.Clock${if folders { ", std.sys.Fs, std.sys.Stdio, rpcbin.Caller" } else { "" }} } {\n$layer}\n")
     .Some(out)
 }
 

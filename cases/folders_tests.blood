@@ -1,0 +1,43 @@
+/// The rows of a domain as a folder of files: out, in again, and what an apply changes. Files and store are in memory.
+namespace cases.shapes
+
+priv fn sheet(file: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(file) ?? "" }
+
+test "rows go to a folder and come back" {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory } {
+        provide { store.Place.Is("cases", 0), rpcbin.Caller.Is(rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: true, ends_at: rpcbin.Time { secs: 0 } }) } {
+            store.make_tables()?
+            open_rows()?
+            let a = store.set<Gauge>(Gauge { label: "first", marks: ["x"] })?
+            let n = store.set<Note>(Note { title: "a \"note\"", level: .Low, stars: 3, open: true, tags: [], text: "one\ntwo" })?
+            provide { ShapesRows.Stored } {
+                assert ShapesRows.export("/out")? == 2
+                assert sheet("/out/MANIFEST.toml").contains("kind = \"snapshot\"\nid = \"cases/shapes\"")
+                let file = "/out/Note/$n.otoml"
+                assert sheet(file).starts_with("O:\ncreated_at = ") && sheet(file).contains("text = \"\"\"one\ntwo\"\"\"\ntitle = \"a \\\"note\\\"\"\n")
+                // The same again changes nothing, also when nothing was applied before.
+                assert ShapesRows.plan("/out")? == 0 && ShapesRows.apply("/out")? == 0
+                // Another text, a row that a person made, and one that is gone.
+                std.sys.Fs.write(file, std.bytes.of_str(sheet(file).replace("stars = 3", "stars = 4")))?
+                let b = store.set<Gauge>(Gauge { label: "second", marks: ["x"] })?
+                assert store.delete<Gauge>(a)?
+                assert ShapesRows.plan("/out")? == 3 && store.get<Note>(n)?.stars == 3
+                assert ShapesRows.apply("/out")? == 3
+                assert store.get<Note>(n)?.stars == 4 && store.get<Gauge>(a)?.label == "first" && !store.exists<Gauge>(b)?
+                assert ShapesRows.plan("/out")? == 0
+                // What does not say that it is everything takes away only what it brought.
+                std.sys.Fs.remove("/out/MANIFEST.toml")?
+                let c = store.set<Gauge>(Gauge { label: "third", marks: ["x"] })?
+                std.sys.Fs.remove("/out/Gauge/$a.otoml")?
+                assert ShapesRows.apply("/out")? == 1 && !store.exists<Gauge>(a)? && store.exists<Gauge>(c)?
+                // A file that cannot be read stops it, and a wrong one is left out of a seed.
+                std.sys.Fs.write("/out/Gauge/zz01.otoml", std.bytes.of_str("O:\nlabel = \"ab\"\nmarks = [\"x\"]\nsid = \"zz01\"\n"))?
+                assert (try { let _ = ShapesRows.apply("/out")?; "" } catch { rpcbin.Fault { text, .. } => text }).contains("label: needs at least 3 characters")
+                assert ShapesRows.seed("/out")? == 1
+                std.sys.Fs.write("/out/Gauge/zz02.otoml", std.bytes.of_str("no"))?
+                assert (try { let _ = ShapesRows.apply("/out")?; "" } catch { rpcbin.Fault { text, .. } => text }).contains("1 record(s) could not be read")
+                assert (try { let _ = ShapesRows.plan("/none")?; "" } catch { rpcbin.Fault { text, .. } => text }) == "dir: no such directory `/none`"
+            }
+        }
+    }
+}
