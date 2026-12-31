@@ -27,7 +27,7 @@ We tried it with the domain `logs` of hero_proc. The result is a server that Her
 ## What it is not
 
 - **It is research.** No service of Hero runs on it.
-- **Blood is pre-alpha** (0.0.28). It changes without looking back, and we met faults in its compiler. See [What Blood Is Like](07_what_blood_is_like.md).
+- **Blood is pre-alpha** (0.0.29). It changes without looking back, and we met faults in its compiler. See [What Blood Is Like](07_what_blood_is_like.md).
 - **It is not faster than Rust.** It answers 60 to 70% as many questions per second as a Rust service. See [How It Was Tested](08_how_it_was_tested.md).
 
 ## Only binary RPC

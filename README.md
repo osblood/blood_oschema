@@ -9,7 +9,7 @@ make check      # what must be good before a push
 make test-compat   # Blood and Rust write the same OpenRPC documents
 ```
 
-It needs Blood 0.0.28 and `blood_lib` beside this repo. `make setup` installs what is missing.
+It needs Blood 0.0.29 and `blood_lib` beside this repo. `make setup` installs what is missing.
 
 | Folder | What it holds |
 |---|---|
