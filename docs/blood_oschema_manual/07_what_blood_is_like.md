@@ -9,7 +9,7 @@
 | **`fails`** | what can go wrong is in the signature, and the compiler asks what you do about it |
 | **Derivers** | ordinary Blood code that runs in the compiler. One of 134 lines makes the packing for all types |
 | **Speed of the compiler** | the generated types of all 59 services, 130,000 lines, are written and checked in a few seconds |
-| **Small programs** | the `logs` server takes 3.6 MB of memory when it holds no entries |
+| **Small apps** | the `logs` server takes 3.6 MB of memory when it holds no entries |
 
 ## What cost time
 

@@ -41,7 +41,7 @@
 <path d="M 800 246 L 740 296" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
 <rect x="270" y="462" width="420" height="56" rx="8" fill="#2563EB" stroke="#2563EB" stroke-width="1.5"/>
 <text x="480" y="486" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF">The service</text>
-<text x="480" y="506" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#FFFFFF">one program, one socket: rpc_bin.sock</text>
+<text x="480" y="506" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#FFFFFF">one app, one socket: rpc_bin.sock</text>
 <path d="M 300 420 L 390 458" fill="none" stroke="#0F766E" stroke-width="2"  marker-end="url(#t)" />
 <path d="M 660 420 L 570 458" fill="none" stroke="#2563EB" stroke-width="2"  marker-end="url(#b)" />
 </svg>

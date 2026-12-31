@@ -27,7 +27,7 @@ logs: 9 methods are the same
 
 ## Who called the old one
 
-Only the changed method gets another id. The other nine keep theirs, so programs that were built before go on working for those.
+Only the changed method gets another id. The other nine keep theirs, so apps that were built before go on working for those.
 
 An old caller of the changed method gets status 14, `unknown_method`. It never gets bytes it would read in a wrong way. The specs let the router translate where that is safe (*When Versions Differ* in the book *Hero RPC Mechanism*). The service has no part in that.
 
