@@ -188,7 +188,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 [[package]]
 name = "herolib_oschema"
 version = "0.6.0"
-source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib_osis.git?branch=development#5b47d46161b247cf94218c1702aa42431f5c9215"
+source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib_osis.git?branch=development#6858250eae15efce76765a83c240c089e1175f3d"
 dependencies = [
  "brotli",
  "herolib_sid",
@@ -204,7 +204,7 @@ dependencies = [
 [[package]]
 name = "herolib_rpc"
 version = "0.6.0"
-source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib.git?branch=development#72afef0adabc6e936c0295391b1d707dadfc049e"
+source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib.git?branch=development#22a8edd721ac139cb1d1c7d686692eb03308cc5c"
 dependencies = [
  "blake3",
  "crc32c",
@@ -220,7 +220,7 @@ dependencies = [
 [[package]]
 name = "herolib_sid"
 version = "0.6.0"
-source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib_osis.git?branch=development#5b47d46161b247cf94218c1702aa42431f5c9215"
+source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib_osis.git?branch=development#6858250eae15efce76765a83c240c089e1175f3d"
 dependencies = [
  "serde",
  "thiserror",
@@ -229,7 +229,7 @@ dependencies = [
 [[package]]
 name = "herolib_socketpath"
 version = "0.6.0"
-source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib.git?branch=development#72afef0adabc6e936c0295391b1d707dadfc049e"
+source = "git+https://forge.ourworld.tf/lhumina_code/hero_lib.git?branch=development#22a8edd721ac139cb1d1c7d686692eb03308cc5c"
 
 [[package]]
 name = "hex"
