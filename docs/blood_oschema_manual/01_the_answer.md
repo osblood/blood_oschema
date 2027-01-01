@@ -2,6 +2,8 @@
 
 **Yes: a Hero service can be written in Blood, and the oschema gives you everything except what the service does.** You write the methods. The types, the packing, the ids, the client and the list of methods come from the schema. The socket, the sessions and the live streams come from one library.
 
+> **Part of Hero OS.** [Hero OS](https://bloodos.twin.tf/hero-os/) is all our apps together: one place to work for people and agents, on a machine that is yours. `hoschema` is one of them.
+
 We tried it with the domain `logs` of hero_proc. The result is a server that Hero's own Rust client cannot tell from a Rust one. That first service is no longer in the repo (it is in git, commit 2379966); the example is now the planner, in the repo `blood_planner`.
 
 ## What there is
