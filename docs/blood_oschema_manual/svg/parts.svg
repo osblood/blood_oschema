@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="You write the schema and the methods. hoschema and the libraries make the rest. The result is one app that others call">
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
+<rect width="960" height="520" fill="#0a0a0a"/>
+<rect x="20" y="20" width="93" height="24" fill="#ff4258"/>
+<text x="28" y="37" font-size="14" fill="#0a0a0a" font-weight="600">YOU WRITE</text>
+<rect x="345" y="20" width="119" height="24" fill="#ff4258"/>
+<text x="353" y="37" font-size="14" fill="#0a0a0a" font-weight="600">MADE FOR YOU</text>
+<rect x="670" y="20" width="154" height="24" fill="#ff4258"/>
+<text x="678" y="37" font-size="14" fill="#0a0a0a" font-weight="600">IN THE LIBRARIES</text>
+<rect x="20" y="54" width="265" height="82" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="32" y="79" font-size="15" fill="#f4f1ee" font-weight="600">The schema</text>
+<text x="32" y="102" font-size="13" fill="#c9c3bc">the things, and what</text>
+<text x="32" y="122" font-size="13" fill="#c9c3bc">can be asked</text>
+<rect x="345" y="54" width="265" height="82" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="357" y="79" font-size="15" fill="#f4f1ee" font-weight="600">hoschema</text>
+<text x="357" y="102" font-size="13" fill="#c9c3bc">reads it, and writes</text>
+<text x="357" y="122" font-size="13" fill="#c9c3bc">code of it</text>
+<polyline points="285,95 343,95" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="345" y="176" width="265" height="102" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="357" y="201" font-size="15" fill="#f4f1ee" font-weight="600">The declarations</text>
+<text x="357" y="224" font-size="13" fill="#c9c3bc">types, client, list of</text>
+<text x="357" y="244" font-size="13" fill="#c9c3bc">methods, storage,</text>
+<text x="357" y="264" font-size="13" fill="#c9c3bc">documents</text>
+<polyline points="477,136 477,174" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="20" y="176" width="265" height="102" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="32" y="201" font-size="15" fill="#f4f1ee" font-weight="600">The methods</text>
+<text x="32" y="224" font-size="13" fill="#c9c3bc">what the service does</text>
+<text x="32" y="244" font-size="13" fill="#c9c3bc">hoschema never changes</text>
+<text x="32" y="264" font-size="13" fill="#c9c3bc">this file</text>
+<rect x="670" y="54" width="270" height="224" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="682" y="79" font-size="15" fill="#f4f1ee" font-weight="600">rpcbin and store</text>
+<text x="682" y="102" font-size="13" fill="#c9c3bc">rpcbin packs, sends, and</text>
+<text x="682" y="122" font-size="13" fill="#c9c3bc">checks who may call</text>
+<text x="682" y="142" font-size="13" fill="#c9c3bc"></text>
+<text x="682" y="162" font-size="13" fill="#c9c3bc">store keeps the rows,</text>
+<text x="682" y="182" font-size="13" fill="#c9c3bc">finds them, and checks</text>
+<text x="682" y="202" font-size="13" fill="#c9c3bc">what is written</text>
+<polyline points="152,278 152,316" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="477,278 477,316" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="805,278 805,316" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="20" y="318" width="920" height="62" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="32" y="343" font-size="15" fill="#f4f1ee" font-weight="600">Your service</text>
+<text x="32" y="366" font-size="13" fill="#c9c3bc">one program, with its schema inside</text>
+<polyline points="315,428 315,382" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="805,380 805,428" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="20" y="430" width="590" height="70" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="32" y="455" font-size="15" fill="#f4f1ee" font-weight="600">Who calls it, through hrouter</text>
+<text x="32" y="478" font-size="13" fill="#c9c3bc">apps in Blood or Rust, browsers and agents</text>
+<rect x="670" y="430" width="270" height="70" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="682" y="455" font-size="15" fill="#f4f1ee" font-weight="600">SQLite</text>
+<text x="682" y="478" font-size="13" fill="#c9c3bc">the rows, on your disk</text>
+</svg>

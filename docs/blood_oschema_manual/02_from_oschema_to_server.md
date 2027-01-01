@@ -83,3 +83,15 @@ The same declarations are the client. With `LogsApi.Remote(peer)` instead of you
 ```
 provide { LogsApi.Remote(hero_proc) } { LogsApi.log_count(filter)? }
 ```
+
+## What is in the repo
+
+| Folder | What it is |
+|---|---|
+| `oschema_generator/` | the parser and the generator, written in Blood |
+| `lib/rpcbin/` | the shared library, from the repo `blood_lib`: packing, ids, server, client, sessions, live streams |
+| `lib/store/` | the rows of a service in SQLite, from `blood_lib` |
+| the repo `blood_planner` | the example service: hero_planner in Blood |
+| `cases/` | a schema with every construct, and the bytes that Rust makes of it |
+
+`lib/` and `gen/` are not in Git: `make` brings and makes them.

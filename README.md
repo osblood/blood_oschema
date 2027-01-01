@@ -45,4 +45,4 @@ Blood, with the tutorial, the comparison with Rust, and the test under hero_proc
 | [From OSchema to Server](https://forge.ourworld.tf/blood_code/blood_planner/src/branch/development/docs/blood_planner_tutorial/01_what_you_get.md) | the tutorial, in blood_planner |
 | [Hero Services in Blood](docs/blood_oschema_manual/01_the_answer.md) | why it is made like this, and what was measured |
 
-`make books` builds both. This is research: no Hero runs on it.
+`make books` builds both. It began as research, in December 2026. Our apps in Blood that have a service are made with it now.
