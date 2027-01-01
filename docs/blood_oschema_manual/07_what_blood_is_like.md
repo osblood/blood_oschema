@@ -1,5 +1,7 @@
 # What Blood Is Like
 
+> **This is a report of 28 December 2026**, of what we met while we made the generator and the first service, with the Blood of then. We did not try each point again with 0.0.29.
+
 ## What helped
 
 | | |
@@ -23,6 +25,8 @@
 
 ## The risk
 
-Blood says itself that it is pre-alpha, and that it keeps nothing old alive. A new version can stop all of this from compiling. Its libraries for TLS are not checked by others; we do not use them, because the router does that work.
+Blood says itself that it is pre-alpha, and that it keeps nothing old alive. A new version can stop all of this from compiling. Its libraries for TLS are not checked by others; a service made with this does not use them, because the router does that work.
+
+Since then our apps were made in it all the same: see [How far it is](01_the_answer.md#how-far-it-is).
 
 **Advice:** write down the version of Blood in the repo, and move to a new one on purpose. The tests in this repo tell in a minute whether it still works.

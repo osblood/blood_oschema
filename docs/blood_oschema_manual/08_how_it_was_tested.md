@@ -12,6 +12,7 @@ The parser and the generator are Blood only. Rust was used to check them, from o
 | 27 wrong schemas | 24 refused by both. Two refused only by Blood, which is stricter. One was not wrong after all |
 | Packed values with every kind of field | the same bytes |
 | 11 ids of `logs` | known to the hero_proc that runs here |
+| A client in Rust (`herolib_rpc`) with a server in Blood: calls, errors, sessions and live streams | works: it cannot tell it from a server in Rust |
 | About 195 real log entries of hero_proc, in and out again | the same bytes |
 
 The bytes and ids are written down in `cases`. So `blood test` checks them without Rust.
@@ -51,7 +52,7 @@ make test-compat            # Blood and Rust write the same documents
 
 In `blood_planner`, with a whole service: `make test-integration` runs it under hero_proc, and `make test-compat` compares its answers and its file with Rust.
 
-What is said here about `logs` was measured with the first service, which is no longer in the repo.
+What is said here about `logs` was measured with the first service, the domain `logs` of hero_proc. It is no longer in the repo, but in Git: commit 2379966.
 
 ## Not tested
 

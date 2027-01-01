@@ -1,5 +1,7 @@
 # What Next
 
+> **This page is from the end of December 2026.** Since then our apps in Blood were made with it: see [How far it is](01_the_answer.md#how-far-it-is). It is kept for its reasons.
+
 **Do not move a service yet.** The planner shows that it can be done. Before a real service there are four pieces, in this order.
 
 | | Piece | Why |
